@@ -1,0 +1,83 @@
+.vz-dialog {
+  color-scheme: inherit;
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0;
+  width: min(536px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(90dvh, 860px);
+  overflow: hidden;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 20px 70px #0006;
+  font: inherit;
+  text-align: left;
+}
+.vz-dialog::backdrop { background: rgb(0 0 0 / 54%); }
+.vz-dialog *, .vz-dialog *::before, .vz-dialog *::after { box-sizing: border-box; }
+.vz-dialog [hidden] { display: none !important; }
+.vz-dialog.vz-review { width: min(630px, calc(100vw - 32px)); }
+.vz-dialog.vz-name { width: min(452px, calc(100vw - 32px)); }
+.vz-dialog .vz-form { display: flex; flex-direction: column; min-height: 0; max-height: inherit; margin: 0; }
+.vz-dialog .vz-head { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 20px 24px 14px; }
+.vz-dialog .vz-head h2 { margin: 0; color: var(--text); font-size: 20px; line-height: 1.25; letter-spacing: -.025em; font-weight: 600; }
+.vz-dialog .vz-content { display: flex; flex-direction: column; gap: 18px; padding: 4px 24px 22px; overflow: auto; overscroll-behavior: contain; min-height: 0; scrollbar-width: thin; }
+.vz-dialog .vz-footer { padding: 14px 24px; border-top: 1px solid var(--line); display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.vz-dialog .vz-footer:empty { display: none; }
+.vz-dialog .vz-footer .vz-discard { margin-right: auto; }
+.vz-dialog .vz-field, .vz-dialog .vz-section { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.vz-dialog .vz-label { color: var(--text); font-size: 13px; line-height: 1.4; font-weight: 550; }
+.vz-dialog .vz-help, .vz-dialog .vz-status, .vz-dialog .vz-meta, .vz-dialog .vz-note { font-size: 13px; line-height: 1.55; color: var(--muted); margin: 0; overflow-wrap: anywhere; }
+.vz-dialog .vz-status[role="alert"] { color: var(--text); border-left: 2px solid var(--muted); padding-left: 10px; }
+.vz-dialog .vz-meta { font-variant-numeric: tabular-nums; }
+.vz-dialog .vz-select, .vz-dialog .vz-entry, .vz-dialog .vz-editor {
+  display: block; width: 100%; min-width: 0; margin: 0; padding: 9px 11px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; line-height: 1.4;
+}
+.vz-dialog .vz-select { text-overflow: ellipsis; }
+.vz-dialog .vz-editor { resize: vertical; min-height: 76px; max-height: 190px; }
+.vz-dialog .vz-entry::placeholder, .vz-dialog .vz-editor::placeholder { color: var(--faint); }
+.vz-dialog .vz-select:disabled { color: var(--muted); }
+.vz-dialog :is(button, input, textarea, select, summary, pre):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.vz-dialog .vz-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vz-dialog .vz-file { flex: 1 1 170px; overflow-wrap: anywhere; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.vz-dialog .vz-settings { display: flex; flex-direction: column; gap: 12px; padding: 13px 14px; background: var(--surface); border-radius: 12px; }
+.vz-dialog .vz-check { display: flex; align-items: flex-start; gap: 9px; color: var(--text); font-size: 13px; line-height: 1.45; cursor: pointer; }
+.vz-dialog .vz-check input { flex: 0 0 15px; width: 15px; height: 15px; margin: 2px 0 0; accent-color: var(--accent); }
+.vz-dialog .vz-plan { margin-left: 24px; }
+.vz-dialog .vz-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; padding: 7px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text);
+  font: inherit; font-weight: 500; font-size: 13px; line-height: 1.3; cursor: pointer; white-space: normal;
+}
+.vz-dialog .vz-btn:hover { background: color-mix(in srgb, var(--surface), var(--text) 7%); }
+.vz-dialog .vz-primary { background: var(--text); color: var(--bg); border-color: transparent; }
+.vz-dialog .vz-primary:hover { background: color-mix(in srgb, var(--text), var(--bg) 12%); }
+.vz-dialog .vz-quiet { color: var(--muted); background: transparent; border-color: transparent; }
+.vz-dialog .vz-quiet:hover { color: var(--text); background: var(--surface); }
+.vz-dialog .vz-btn:active { transform: translateY(1px); }
+.vz-dialog .vz-btn:disabled { opacity: .48; cursor: default; transform: none; }
+.vz-dialog .vz-close { padding: 5px; width: 30px; min-height: 30px; border-radius: 8px; flex-shrink: 0; }
+.vz-dialog .vz-icon { width: 15px; height: 15px; flex: none; }
+.vz-dialog .vz-note { padding-left: 12px; border-left: 2px solid var(--line); color: var(--text); }
+.vz-dialog .vz-evidence { margin: 0; border-block: 1px solid var(--line); }
+.vz-dialog .vz-reading { display: grid; grid-template-columns: minmax(82px, 27%) 1fr; gap: 12px; padding: 10px 0; align-items: baseline; }
+.vz-dialog .vz-reading + .vz-reading { border-top: 1px solid var(--line); }
+.vz-dialog .vz-reading dt, .vz-dialog .vz-reading dd { margin: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
+.vz-dialog .vz-reading dt { color: var(--muted); }
+.vz-dialog .vz-reading dd { color: var(--text); white-space: pre-wrap; }
+.vz-dialog .vz-editor-actions { justify-content: space-between; }
+.vz-dialog .vz-editor-actions .vz-btn { min-height: 26px; padding: 3px 7px; font-size: 12px; }
+.vz-dialog .vz-code { margin: 0; padding: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: 12px/1.6 "Cascadia Mono", Consolas, monospace; user-select: text; }
+@media (max-width: 480px), (max-height: 540px) {
+  .vz-dialog { max-height: calc(100dvh - 16px); }
+  .vz-dialog .vz-head { padding: 15px 16px 10px; }
+  .vz-dialog .vz-content { padding: 3px 16px 16px; gap: 14px; }
+  .vz-dialog .vz-footer { padding: 10px 16px; }
+}
+@media (max-width: 385px) {
+  .vz-dialog .vz-reading { grid-template-columns: 1fr; gap: 2px; }
+  .vz-dialog .vz-discard { width: 100%; justify-content: flex-start; }
+}

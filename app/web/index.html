@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src https://media.outvoice.local; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>OutVoice</title>
+<link rel="icon" href="vozes.ico">
+<link rel="stylesheet" href="workspace.css"><link rel="stylesheet" href="dialogs.css">
+<script defer src="workspace.js"></script><script defer src="dialogs.js"></script>
+</head><body>
+<a class="skip" href="#reader">Ir para a reunião</a>
+<div class="app">
+  <aside id="sidebar" aria-label="Biblioteca de reuniões">
+    <div class="sidehead"><div class="wordmark"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>OutVoice</div>
+      <button id="collapse" class="icon-button" title="Recolher barra lateral" aria-label="Recolher barra lateral" data-icon="panel"></button></div>
+    <nav class="sideactions" aria-label="Ações">
+      <button id="new"><span data-icon="compose"></span><span>Nova gravação</span></button>
+      <button id="quick"><span data-icon="search"></span><span>Buscar reuniões</span><kbd>Ctrl K</kbd></button>
+      <button id="import"><span data-icon="import"></span><span>Importar arquivo</span></button>
+    </nav>
+    <div class="shelf-heading">Reuniões</div><nav id="shelf" aria-label="Reuniões salvas"></nav>
+    <div class="sidefoot"><button id="connection"><span data-icon="plug"></span>Conexão MCP</button><button id="theme" class="icon-button" aria-label="Alternar tema" title="Alternar tema"></button></div>
+  </aside>
+  <main id="main">
+    <header id="bar"><button id="expand" class="icon-button" title="Mostrar biblioteca" aria-label="Mostrar biblioteca" data-icon="panel"></button>
+      <div class="crumb"><span data-icon="library"></span><span>Biblioteca</span><span data-icon="chevron"></span><b id="crumbTitle">Reuniões</b></div>
+      <div class="bar-tools"><button id="find" class="icon-button" aria-label="Buscar na transcrição" title="Buscar na transcrição (Ctrl F)" data-icon="search"></button>
+        <button id="more" class="icon-button" aria-label="Opções da reunião" aria-haspopup="true" aria-expanded="false" title="Opções da reunião" data-icon="more"></button></div>
+      <div id="menu" class="menu" hidden></div>
+    </header>
+    <div id="reader" tabindex="-1"><div class="page"><section id="heading"></section><div id="view"></div></div></div>
+    <div id="playerArea" hidden><div class="player">
+        <button id="play" class="play" aria-label="Reproduzir áudio" title="Reproduzir áudio" data-icon="play"></button>
+        <div class="play-middle"><div class="play-info"><span id="audioLabel">Áudio da reunião</span><span id="audioTime">00:00 / 00:00</span></div>
+          <div class="seek"><canvas id="wave" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1" step=".05" value="0" aria-label="Posição no áudio"></div></div>
+        <div class="play-options"><div class="source-wrap"><span data-icon="headphones"></span><select id="source" aria-label="Faixa de áudio"></select><span data-icon="down"></span></div>
+          <button id="speed" title="Velocidade de reprodução" aria-label="Velocidade de reprodução">1×</button></div>
+    </div></div>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<dialog id="palette"><div class="palette-query"><span data-icon="search"></span><input id="paletteInput" aria-label="Buscar reunião" placeholder="Buscar reunião…" autocomplete="off"><button class="kbd-btn" id="closePalette">Esc</button></div><div id="paletteList"></div></dialog>
+<audio id="audio" preload="none"></audio>
+</body></html>

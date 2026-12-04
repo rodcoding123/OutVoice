@@ -1,0 +1,419 @@
+(() => {
+  "use strict";
+
+  let active;
+  let nextId = 0;
+  const ui = () => window.VozesUI;
+  const id = () => "vz-dialog-" + (++nextId);
+  const channels = {microfone: "Microfone", chamada: "Saída da chamada", arquivo: "Arquivo"};
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = "vz-" + className;
+    if (text != null) node.textContent = String(text);
+    return node;
+  }
+
+  function icon(kind) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "vz-icon");
+    svg.setAttribute("viewBox", "0 0 20 20");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", kind === "close" ? "M5 5l10 10M15 5L5 15" : "M6 3.8v12.4L16 10Z");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.6");
+    path.setAttribute("stroke-linejoin", "round");
+    path.setAttribute("stroke-linecap", "round");
+    svg.append(path);
+    return svg;
+  }
+
+  function button(label, style, onClick) {
+    const node = el("button", "btn", label);
+    if (style) node.classList.add("vz-" + style);
+    node.type = "button";
+    if (onClick) node.addEventListener("click", onClick);
+    return node;
+  }
+
+  function field(label, control) {
+    control.id = id();
+    const caption = el("label", "label", label);
+    caption.htmlFor = control.id;
+    const group = el("div", "field");
+    group.append(caption, control);
+    return group;
+  }
+
+  function check(label, checked) {
+    const wrap = el("label", "check");
+    const input = el("input");
+    input.type = "checkbox";
+    input.checked = checked;
+    wrap.append(input, el("span", null, label));
+    return {wrap, input};
+  }
+
+  function select(options) {
+    const control = el("select", "select");
+    for (const [value, label] of options) {
+      const opt = el("option", null, label);
+      opt.value = String(value);
+      control.add(opt);
+    }
+    return control;
+  }
+
+  function clock(seconds) {
+    const time = Math.max(0, Math.floor(Number(seconds) || 0));
+    const pad = n => String(n).padStart(2, "0");
+    if (time >= 3600) return Math.floor(time / 3600) + ":" + pad(Math.floor(time / 60) % 60) + ":" + pad(time % 60);
+    return pad(Math.floor(time / 60)) + ":" + pad(time % 60);
+  }
+
+  function modal(title, variant) {
+    if (active?.open) return null;
+    const opener = document.activeElement;
+    const dialog = el("dialog", "dialog");
+    if (variant) dialog.classList.add("vz-" + variant);
+    const form = el("form", "form");
+    const head = el("header", "head");
+    const heading = el("h2", null, title);
+    heading.id = id();
+    dialog.setAttribute("aria-labelledby", heading.id);
+    const close = button("", "quiet", () => dialog.close());
+    close.classList.add("vz-close");
+    close.setAttribute("aria-label", "Fechar");
+    close.append(icon("close"));
+    const body = el("div", "content");
+    const footer = el("footer", "footer");
+    const status = el("p", "status");
+    status.hidden = true;
+    head.append(heading, close);
+    body.append(status);
+    form.append(head, body, footer);
+    dialog.append(form);
+    document.body.append(dialog);
+    active = dialog;
+    let busy = false;
+    let submit;
+    function message(msg, error = false) {
+      status.setAttribute("role", error ? "alert" : "status");
+      status.textContent = msg;
+      status.hidden = !msg;
+      if (error) status.scrollIntoView({block: "nearest"});
+    }
+    async function act(task) {
+      if (busy || !dialog.open) return;
+      busy = true;
+      const focused = document.activeElement;
+      const controls = Array.from(dialog.querySelectorAll("button, input, textarea, select"))
+        .filter(node => !node.disabled);
+      controls.forEach(node => { node.disabled = true; });
+      form.setAttribute("aria-busy", "true");
+      message("");
+      try {
+        await task();
+      } catch (error) {
+        message(error?.message || String(error), true);
+      } finally {
+        busy = false;
+        controls.forEach(node => { node.disabled = false; });
+        form.removeAttribute("aria-busy");
+        if (dialog.open && focused instanceof HTMLElement && focused.isConnected) focused.focus({preventScroll:true});
+      }
+    }
+    dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+    dialog.addEventListener("close", () => {
+      if (active === dialog) active = null;
+      dialog.remove();
+      if (opener instanceof HTMLElement && opener.isConnected && !opener.disabled) opener.focus({preventScroll:true});
+    }, {once:true});
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      if (submit) act(submit);
+    });
+    dialog.showModal();
+    const s = {
+      dialog, body, footer, act, message,
+      add(...nodes) { status.before(...nodes); },
+      save(label, action) {
+        submit = action;
+        const commit = button(label, "primary");
+        commit.type = "submit";
+        footer.append(commit);
+        return commit;
+      },
+      cancel() { footer.append(button("Cancelar", "quiet", () => dialog.close())); },
+      async done(meetingId, notification) {
+        dialog.close();
+        try { await ui().refresh(meetingId); }
+        catch (error) { ui().notify(error?.message || String(error)); return; }
+        if (notification) ui().notify(notification);
+      }
+    };
+    return s;
+  }
+
+  function play(s, row, track, label, exact = false) {
+    const listen = button(label, "", async () => {
+      try { await ui().playClip(track, row.start, exact ? row.end : Math.max(row.start + .4, row.end + .12)); }
+      catch (error) { s.message(error?.message || String(error), true); }
+    });
+    listen.prepend(icon("play"));
+    return listen;
+  }
+
+  function today() {
+    const d = new Date();
+    const fmt = n => String(n).padStart(2, "0");
+    return "Reunião de " + fmt(d.getDate()) + "/" + fmt(d.getMonth()+1) + " às " + fmt(d.getHours()) + "h" + fmt(d.getMinutes());
+  }
+
+  async function setup(importing = false) {
+    const s = modal(importing ? "Importar reunião" : "Nova gravação", "setup");
+    if (!s) return;
+    s.message(importing ? "Carregando opções de importação…" : "Buscando dispositivos de áudio…");
+    let data;
+    try { data = await ui().rpc("setup", {importing: Boolean(importing)}); }
+    catch (error) { if (s.dialog.open) s.message(error?.message || String(error), true); return; }
+    if (!s.dialog.open) return;
+    s.message("");
+    const plan = importing ? null : data.plan || data.previous;
+    const previous = Boolean(!data.plan && data.previous);
+    let standard = importing ? "" : today();
+    let source = null;
+    const title = el("input", "entry");
+    title.type = "text";
+    title.maxLength = 180;
+    title.required = true;
+    title.autocomplete = "off";
+    title.value = standard;
+    const language = select([["pt","Português"],["auto","Detectar automaticamente"],["en","English"],["es","Español"]]);
+    if (importing) {
+      const file = el("span", "file", "Nenhum arquivo selecionado");
+      const pick = button("Escolher arquivo", "", () => s.act(async () => {
+        const path = await ui().rpc("pickFile");
+        if (!path) return;
+        const base = path.split(/[\\/]/).pop();
+        const stem = base.replace(/\.[^.]+$/, "") || base;
+        if (!title.value.trim() || title.value === standard) title.value = stem;
+        standard = stem;
+        source = path;
+        file.textContent = base;
+        file.title = path;
+        commit.disabled = false;
+      }));
+      const files = el("div", "section");
+      const row = el("div", "row");
+      row.append(pick, file);
+      files.append(el("span", "label", "Arquivo de áudio ou vídeo"), row);
+      s.add(files);
+    }
+    s.add(field("Nome da reunião", title));
+    let using;
+    let group;
+    if (plan) {
+      const settings = el("div", "settings");
+      using = check(previous ? "Reutilizar último briefing" : "Usar briefing do Codex", !previous);
+      const facts = [plan.title, plan.remote, plan.client, plan.project].filter(Boolean);
+      if (Array.isArray(plan.terms)) facts.push(plan.terms.length + (plan.terms.length === 1 ? " termo" : " termos"));
+      const learned = Object.keys(plan.learned_spellings || {}).length;
+      if (learned) facts.push(learned + (learned === 1 ? " grafia aprendida" : " grafias aprendidas"));
+      const detail = el("p", "help", facts.join(" · "));
+      detail.classList.add("vz-plan");
+      settings.append(using.wrap, detail);
+      if (plan.remote) {
+        group = check("Há mais de uma pessoa na saída da chamada", false);
+        settings.append(group.wrap);
+      }
+      function applyPlan() {
+        const enabled = using.input.checked;
+        if (title.value === standard || title.value === plan.title) title.value = enabled ? plan.title : standard;
+        language.value = enabled ? plan.lang : "pt";
+        language.disabled = enabled;
+        if (group) group.wrap.hidden = !enabled;
+      }
+      using.input.addEventListener("change", applyPlan);
+      applyPlan();
+      s.add(settings);
+    }
+    s.add(field("Idioma da conversa", language));
+    let mic, output, personal;
+    if (!importing) {
+      const mics = data.mics || [], outputs = data.outputs || [];
+      mic = select(mics.map(d => [d.index,d.name]));
+      output = select(outputs.map(d => [d.index,d.name.replace(/\s*\[Loopback\]\s*$/i,"")]));
+      if (!mics.length) mic.append(el("option", null, "Nenhum microfone disponível"));
+      if (!outputs.length) output.append(el("option", null, "Nenhuma saída disponível"));
+      mic.disabled = !mics.length;
+      output.disabled = !outputs.length;
+      personal = check("Só eu falo neste microfone", true);
+      s.add(field("Microfone", mic), field("Saída usada pela chamada", output), personal.wrap);
+      s.add(el("p","help","A gravação inclui o áudio reproduzido nessa saída. Avise os participantes."));
+      if (!mics.length || !outputs.length) {
+        s.message("Conecte um microfone e uma saída de áudio ao Windows. Depois, abra a gravação novamente.", true);
+      }
+    }
+    s.cancel();
+    const commit = s.save(importing ? "Importar e processar" : "Iniciar gravação", async () => {
+      if (importing && !source) throw Error("Escolha um arquivo de áudio ou vídeo.");
+      const name = title.value.trim();
+      if (!name) throw Error("Informe o nome da reunião.");
+      const usePlan = Boolean(using?.input.checked);
+      s.message(importing ? "Iniciando importação…" : "Abrindo os dispositivos…");
+      const result = await ui().rpc("start", {
+        title:name, lang:language.value, source, mic:mic ? Number(mic.value) : null,
+        output:output ? Number(output.value) : null, planId:usePlan ? plan.id : null,
+        previous:usePlan && previous, personal:Boolean(personal?.input.checked),
+        group:Boolean(usePlan && group?.input.checked)
+      });
+      await s.done(result.id);
+    });
+    commit.disabled = importing ? !source : (mic.disabled || output.disabled);
+    if (importing) s.body.querySelector("button")?.focus();
+    else { title.focus(); title.select(); }
+  }
+
+  function review(row) {
+    const data = ui().getMeeting();
+    if (!row || !data?.meeting) return;
+    const s = modal("Conferir fala", "review");
+    if (!s) return;
+    const mid = data.meeting.id;
+    const meta = [clock(row.start) + " – " + clock(row.end),channels[row.track] || row.track,row.speaker];
+    if (row.overlap) meta.push("Vozes simultâneas");
+    s.add(el("p","meta",meta.filter(Boolean).join(" · ")));
+    if (row.review_reason || row.risk) s.add(el("p","note",row.review_reason || row.risk));
+    const controls = el("div","row");
+    controls.append(play(s,row,row.track,"Ouvir áudio original"));
+    if (row.track === "microfone" && data.tracks?.some(t => t.name === "chamada")) {
+      controls.append(play(s,row,"chamada","Ouvir saída no mesmo horário"));
+    }
+    s.add(controls);
+    const readings = [["Whisper",row.raw_text || "Sem leitura neste trecho"],["Com contexto",row.contextual],
+      ["Parakeet",row.independent],["Parakeet · janela maior",row.independent_wide],["Whisper · janela maior",row.whisper_wide],
+      ["Revisão",row.adjudication]];
+    if (row.alternative && !readings.some(([,value]) => value === row.alternative)) readings.push(["Alternativa",row.alternative]);
+    const evidence = el("dl","evidence");
+    evidence.setAttribute("aria-label","Leituras do trecho");
+    for (const [label, value] of readings) {
+      if (!value) continue;
+      const line = el("div","reading");
+      line.append(el("dt",null,label),el("dd",null,value));
+      evidence.append(line);
+    }
+    s.add(evidence);
+    const edit = el("textarea","editor");
+    edit.rows = 3;
+    edit.maxLength = 5000;
+    edit.required = true;
+    edit.value = row.text === "[Fala a conferir]" ? "" : (row.text || "");
+    const editField = field("Texto que você ouviu",edit);
+    if (row.alternative) {
+      const bar = el("div","row");
+      bar.classList.add("vz-editor-actions");
+      bar.append(editField.firstElementChild,button("Usar alternativa","quiet",() => {
+        edit.value = row.alternative;
+        edit.focus();
+      }));
+      editField.prepend(bar);
+    }
+    s.add(editField);
+    if (row.review_reason) {
+      const discard = button("Descartar eco ou ruído","quiet",() => s.act(async () => {
+        await ui().rpc("dismiss",{id:mid,seq:row.seq});
+        await s.done(mid,"Trecho descartado.");
+      }));
+      discard.classList.add("vz-discard");
+      s.footer.append(discard);
+    }
+    s.cancel();
+    s.save("Confirmar fala",async () => {
+      const text = edit.value.trim();
+      if (!text || text === "[Fala a conferir]") throw Error("Informe o texto que você ouviu.");
+      await ui().rpc("review",{id:mid,seq:row.seq,text,expected:row.text});
+      await s.done(mid,"Fala confirmada.");
+    });
+    controls.firstElementChild.focus();
+  }
+
+  function name(row, mode = "assign") {
+    const data = ui().getMeeting();
+    if (!row || !data?.meeting) return;
+    const rename = mode === "rename";
+    if (rename && (!row.key || row.key.includes("incerta"))) {
+      ui().notify("Atribua a pessoa em uma fala específica desta voz incerta.");
+      return;
+    }
+    const s = modal(rename ? "Nomear voz" : "Atribuir falante","name");
+    if (!s) return;
+    const mid = data.meeting.id;
+    if (rename) {
+      const count = (data.rows || []).filter(r => r.key === row.key).length;
+      s.add(el("p","help",(row.speaker || "Voz selecionada") + " · " + count + (count === 1 ? " fala nesta reunião" : " falas nesta reunião")));
+      const samples = data.samples?.[row.key] || [];
+      if (samples.length) {
+        const audio = el("div","row");
+        for (const [n,sample] of samples.slice(0,2).entries()) audio.append(play(s,sample,sample.track,"Ouvir amostra " + (n+1),true));
+        s.add(audio);
+      }
+    } else {
+      s.add(el("p","meta",[clock(row.start) + " – " + clock(row.end),channels[row.track] || row.track].join(" · ")));
+      if (row.text) s.add(el("p","note",row.text));
+    }
+    const input = el("input","entry");
+    input.type = "text";
+    input.maxLength = 100;
+    input.required = true;
+    input.value = row.speaker || "";
+    const existing = new Set((data.rows || []).filter(r => r.speaker_confirmed).map(r => r.speaker).filter(Boolean));
+    if (existing.size) {
+      const list = el("datalist");
+      list.id = id();
+      for (const n of existing) { const option = el("option"); option.value = n; list.append(option); }
+      input.setAttribute("list",list.id);
+      s.add(list);
+    }
+    s.add(field(rename ? "Nome desta pessoa na reunião" : "Quem falou neste trecho?",input));
+    s.cancel();
+    s.save(rename ? "Confirmar nome" : "Atribuir falante", async () => {
+      const value = input.value.trim();
+      if (!value) throw Error("Informe o nome da pessoa.");
+      await ui().rpc(rename ? "rename" : "assign",rename ? {id:mid,key:row.key,name:value} : {id:mid,seq:row.seq,name:value});
+      await s.done(mid,rename ? "Nome confirmado." : "Falante atualizado.");
+    });
+    input.focus();
+    input.select();
+  }
+
+  async function mcp() {
+    const s = modal("Conectar IA via MCP","mcp");
+    if (!s) return;
+    s.message("Lendo a configuração local…");
+    let data;
+    try { data = await ui().rpc("mcp"); }
+    catch (error) { if (s.dialog.open) s.message(error?.message || String(error),true); return; }
+    if (!s.dialog.open) return;
+    s.message("");
+    const text = JSON.stringify(data.config,null,2);
+    s.add(el("p","help","Adicione este servidor à configuração MCP do seu cliente de IA para consultar falas e atas e preparar a próxima reunião. A conexão usa stdio."));
+    const code = el("pre","code",text);
+    code.tabIndex = 0;
+    code.setAttribute("aria-label","Configuração JSON do servidor OutVoice");
+    s.add(code);
+    s.footer.append(button("Fechar","quiet",() => s.dialog.close()));
+    const copy = button("Copiar configuração","primary",() => s.act(async () => {
+      await ui().rpc("copy",{text});
+      copy.textContent = "Copiado";
+      s.message("Configuração copiada.");
+    }));
+    s.footer.append(copy);
+    copy.focus();
+  }
+
+  window.VozesDialogs = {setup, review, name, mcp};
+})();

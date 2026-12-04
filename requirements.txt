@@ -1,0 +1,11 @@
+# Windows x64, CPython 3.11
+av==18.1.1
+ctranslate2==4.9.1
+faster-whisper==1.2.1
+mcp==1.30.0
+numpy==2.4.6
+onnxruntime==1.32.0
+pyaudiowpatch==0.2.12.9
+pydantic==2.14.4
+pywebrtc-audio==0.2.0
+sherpa-onnx==1.13.4
