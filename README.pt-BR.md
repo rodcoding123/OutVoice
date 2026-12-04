@@ -1,10 +1,31 @@
 <p align="center"><img src="docs/assets/outvoice-cover.png" width="100%" alt="OutVoice · Transcrição local de reuniões para Windows" /></p>
 
-# OutVoice
+<h1 align="center">OutVoice</h1>
 
-Grave seu microfone e o áudio da chamada em faixas separadas, leia a conversa por pessoa e consulte as notas pelo seu cliente de IA via MCP. Clique no horário de uma fala para voltar à gravação original.
+<p align="center">
+  <b>Suas chamadas ficam no seu computador. Cada nota aponta para quem falou.</b><br>
+  Grave seu microfone e o áudio da chamada em faixas separadas, leia a conversa por pessoa<br>
+  e consulte as notas pelo seu cliente de IA via MCP. Clique no horário de uma fala para voltar à gravação original.
+</p>
 
-**[English](README.md)** · [Compilar no Windows](docs/build.md) · [Configurar o MCP](docs/mcp.md) · [Modelos e licenças](docs/models.md)
+<p align="center">
+  <a href="https://github.com/rodcoding123/OutVoice/releases/latest"><img src="https://img.shields.io/github/v/release/rodcoding123/OutVoice?label=baixar&color=ff5a1f" alt="Última versão"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0b0b0c" alt="Windows 10 ou 11 x64">
+  <img src="https://img.shields.io/badge/roda-100%25%20local-0b0b0c" alt="Roda localmente">
+  <img src="https://img.shields.io/badge/MCP-servidor-0b0b0c" alt="Servidor MCP">
+  <a href="https://github.com/rodcoding123/OutVoice/actions/workflows/checks.yml"><img src="https://github.com/rodcoding123/OutVoice/actions/workflows/checks.yml/badge.svg" alt="Checks"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-GPL--3.0-655b86" alt="Licença GPL-3.0"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/rodcoding123/OutVoice/releases/latest"><b>Baixar para Windows</b></a> ·
+  <a href="README.md">English</a> ·
+  <a href="docs/build.md">Compilar no Windows</a> ·
+  <a href="docs/mcp.md">Configurar o MCP</a> ·
+  <a href="docs/models.md">Modelos e licenças</a>
+</p>
+
+<br>
 
 ![Transcrição de uma revisão de produto no OutVoice, com a biblioteca de reuniões na barra lateral.](docs/assets/workspace-pt-BR.png)
 
@@ -12,7 +33,19 @@ Grave seu microfone e o áudio da chamada em faixas separadas, leia a conversa p
 | --- | --- |
 | ![Três vozes com amostras e a biblioteca filtrada pelo grupo Produto.](docs/assets/vozes-pt-BR.png) | ![Decisões, responsáveis e prazos no tema claro.](docs/assets/notas-pt-BR.png) |
 
-*As capturas usam reuniões fictícias.*
+<sub><i>As capturas usam reuniões fictícias.</i></sub>
+
+## Por que o OutVoice
+
+Resumo é opinião. Gravação é prova.
+
+| | Um gravador de reuniões típico na nuvem | OutVoice |
+| --- | --- | --- |
+| **Para onde vai o áudio** | Para os servidores do fornecedor | Fica no seu computador. A gravação e a transcrição rodam localmente. |
+| **O que você recebe depois** | Um resumo em que você precisa confiar | Notas ligadas à fala exata, a quem falou e ao horário |
+| **Conferir uma frase** | Procurar no texto e torcer | Clicar no horário e ouvir o áudio original |
+| **Seu assistente de IA** | Preso no app do fornecedor | Qualquer cliente MCP consulta sua biblioteca local |
+| **Preço** | Assinatura mensal | Gratuito e de código aberto (GPL-3.0) |
 
 ## Começar no Windows
 
@@ -28,11 +61,14 @@ cd OutVoice
 .\OutVoice.exe
 ```
 
-1. Abra **Nova gravação** e escolha seu microfone e a saída em que ouve a chamada. Outros sons dessa saída também serão gravados. Avise os participantes antes de começar. Para uma gravação existente, escolha **Importar arquivo**.
+1. Abra **Nova gravação** e escolha seu microfone e a saída em que ouve a chamada. Outros sons dessa saída também serão gravados. Para uma gravação existente, escolha **Importar arquivo**.
 2. Na aba **Vozes**, ouça amostras para confirmar quem falou. Em **Transcrição**, clique em **A revisar** para conferir as palavras incertas e corrigir o texto a partir do áudio.
 3. Em **Notas**, clique em **Ver fala de origem** para conferir a decisão, o compromisso ou o prazo no contexto da conversa.
 
 Clique em **Adicionar a grupo** abaixo do título de uma reunião para criar ou escolher um grupo, como Leads, Devs ou Marketing. Use **Todos os grupos** na biblioteca para filtrar as reuniões. O Codex também pode consultar os grupos via MCP.
+
+> [!IMPORTANT]
+> Avise os participantes antes de gravar. Consentimento não é recurso, é educação.
 
 **Teste sem fazer uma chamada.** Execute `.\examples\make-demo.ps1` para gerar uma conversa curta com as vozes instaladas no Windows. Importe `examples/outvoice-demo.wav`, selecione inglês e procure em **Notas** o compromisso de sexta-feira.
 
@@ -49,3 +85,9 @@ Peça ao cliente de IA para preparar uma reunião com título, idioma e vocabul�
 A pasta local `dados/` reúne os WAVs, as transcrições e o banco SQLite. Para fazer backup, feche o OutVoice e os clientes conectados e copie a pasta inteira. Os testes usam conversas sintéticas e trechos públicos de audiolivros para conferir quem falou nas trocas rápidas. [Como reproduzir os testes](CONTRIBUTING.md#reproduce-the-36-turn-speaker-regression)
 
 O código original do OutVoice usa **GPL-3.0-only**. Cada modelo e componente de terceiros segue os termos de sua própria distribuição. [Licença](LICENSE) · [Fontes dos modelos](docs/models.md)
+
+<br>
+
+<p align="center">
+  <sub>Feito na esteira do <a href="https://outfight.studio">Outfight</a> por <a href="https://www.linkedin.com/in/rodrigospecter/">Rodrigo Specter</a>.</sub>
+</p>
