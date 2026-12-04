@@ -72,6 +72,7 @@
     return (n>=3600 ? Math.floor(n/3600)+":" : "")+pad(Math.floor(n/60)%60)+":"+pad(n%60);
   }
   const fold = text => String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR");
+  const unidentified = key => !key || key.includes("incerta");
   function dateOf(m) { return new Date(m.created); }
   function dateLabel(m, options) { const d=dateOf(m); return Number.isNaN(+d) ? "" : d.toLocaleDateString("pt-BR",options); }
   function dayGroup(m) {
@@ -112,6 +113,7 @@
     if(next) safeWrite("voz.last",next);
     state.voiceRows=new Map();
     for(const r of detail?.rows||[]){
+      if(unidentified(r.key)) continue;
       if(!state.voiceRows.has(r.key)) state.voiceRows.set(r.key,[]);
       state.voiceRows.get(r.key).push(r);
     }
@@ -143,7 +145,7 @@
     const date=dateLabel(m,{day:"numeric",month:"short",year:"numeric"});
     if(date) meta.append(metaValue("calendar",date));
     if(m.duration>0) meta.append(metaValue("clock",m.duration>=60?Math.round(m.duration/60)+" min":Math.round(m.duration)+" s"));
-    if(state.voiceRows.size) meta.append(metaValue("users",state.voiceRows.size+(state.voiceRows.size===1?" voz":" vozes")));
+    if(d.rows.length) meta.append(metaValue("users",state.voiceRows.size+(state.voiceRows.size===1?" voz":" vozes")));
     if(languages[m.lang]) meta.append(metaValue("globe",languages[m.lang]));
     if(m.state!=="pronta"){renderStage(); return;}
     const tabsbar=el("div","tabsbar"),tabs=el("nav","tabs"); tabs.setAttribute("aria-label","Seções da reunião");
@@ -164,7 +166,7 @@
     renderTranscript();
   }
   function avatar(r){
-    const unknown=r.key?.includes("incerta"),idx=Array.from(state.voiceRows.keys()).indexOf(r.key);
+    const unknown=unidentified(r.key),idx=Array.from(state.voiceRows.keys()).indexOf(r.key);
     const a=el("span","avatar "+(unknown?"unknown":r.track==="microfone"?"local":idx>1?"other":""));
     if(!r.speaker_confirmed) a.append(icon(unknown?"user":r.track==="microfone"?"mic":"wave"));
     else a.textContent=r.speaker.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase();
@@ -187,7 +189,7 @@
     const matches=$("matches"); if(matches) matches.textContent=rows.length+(rows.length===1?" fala":" falas");
     const out=document.createDocumentFragment(); let previous, group, body, chosen, length=0, size=0;
     for(const r of rows){
-      if(!previous || previous.key!==r.key || previous.track!==r.track || r.seq!==previous.seq+1 || r.start-previous.end>2.5 || size>=4 || length+(r.text||"").length>365){
+      if(!previous || unidentified(r.key) || previous.key!==r.key || previous.track!==r.track || r.seq!==previous.seq+1 || r.start-previous.end>2.5 || size>=4 || length+(r.text||"").length>365){
         group=el("article","turn"); const content=el("div"), by=el("div","byline"), tools=el("div","turn-tools");
         chosen={row:r}; const selected=chosen;
         by.append(el("span","",r.speaker || "Voz sem nome"),button(clock(r.start),null,()=>playClip(r.track,r.start,null),"stamp"));
@@ -226,7 +228,7 @@
     for(const [key,rows] of state.voiceRows){
       const r=rows[0], item=el("section","voice-item"),head=el("div","voice-head");
       head.append(avatar(r),el("strong","",r.speaker),el("small","",rows.length+(rows.length===1?" fala":" falas")));
-      if(!key.includes("incerta")) head.append(button(r.speaker_confirmed?"Editar nome":"Confirmar nome","edit",()=>window.VozesDialogs.name(r,"rename")));
+      head.append(button(r.speaker_confirmed?"Editar nome":"Confirmar nome","edit",()=>window.VozesDialogs.name(r,"rename")));
       item.append(head);
       const sampleBar=el("div","actions sample-bar");
       const samples=state.data.samples[key] || [];
@@ -237,6 +239,18 @@
       out.append(item);
     }
     if(!state.voiceRows.size)out.append(info("Nenhuma voz identificada nesta reunião."));
+    const unassigned=state.data.rows.filter(r=>unidentified(r.key));
+    if(unassigned.length){
+      const details=el("details","unassigned"), list=el("ul");
+      const label=unassigned.length===1?" fala sem voz identificada":" falas sem voz identificada";
+      details.append(el("summary","",unassigned.length+label),list);
+      for(const r of unassigned){
+        const item=el("li");
+        item.append(button(clock(r.start)+" · "+r.text,null,()=>jumpTo(r.seq),"fragment"));
+        list.append(item);
+      }
+      out.append(details);
+    }
     $("view").replaceChildren(out);
   }
   function renderNotes(){
@@ -439,7 +453,7 @@
   });
   $("quick").onclick=palette;$("find").onclick=openFind;$("more").onclick=menu;
   $("new").onclick=run(newCapture);$("import").onclick=run(()=>window.VozesDialogs.setup(true));$("connection").onclick=run(()=>window.VozesDialogs.mcp());
-  window.VozesUI={rpc,notify,getMeeting:()=>state.data,refresh,playClip};
+  window.VozesUI={rpc,notify,getMeeting:()=>state.data,refresh,playClip,unidentified};
   refresh().catch(error=>{$("view").replaceChildren(info(error.message),button("Tentar novamente","restore",()=>refresh()));});
   setInterval(poll,1300);
 })();

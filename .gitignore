@@ -20,6 +20,7 @@ dados/
 modelos/
 runtime/
 .venv/
+node_modules/
 .build/
 app/native/
 OutVoice.exe

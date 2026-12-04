@@ -345,7 +345,8 @@
     const data = ui().getMeeting();
     if (!row || !data?.meeting) return;
     const rename = mode === "rename";
-    if (rename && (!row.key || row.key.includes("incerta"))) {
+    const unidentified = ui().unidentified(row.key);
+    if (rename && unidentified) {
       ui().notify("Atribua a pessoa em uma fala específica desta voz incerta.");
       return;
     }
@@ -369,7 +370,7 @@
     input.type = "text";
     input.maxLength = 100;
     input.required = true;
-    input.value = row.speaker || "";
+    input.value = unidentified ? "" : row.speaker || "";
     const existing = new Set((data.rows || []).filter(r => r.speaker_confirmed).map(r => r.speaker).filter(Boolean));
     if (existing.size) {
       const list = el("datalist");

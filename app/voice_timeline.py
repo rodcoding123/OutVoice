@@ -1,7 +1,9 @@
 """Word attribution and audition excerpts on the recorded track's 16 kHz clock."""
 from bisect import bisect_right
 from collections import defaultdict
+from dataclasses import replace
 from math import isfinite
+import re
 
 import numpy as np
 
@@ -107,6 +109,74 @@ class VoiceTimeline:
         if len(totals) == 1 and self._audible_word(start, end, totals[best]):
             return best
         return "incerta"
+
+    def handoff_window(self, start, end):
+        """Find an isolated incoming turn when a word crosses two turns and a quiet pause."""
+        if self.rms_sum is None or not .45 <= end-start <= 2.5:
+            return None
+        i = bisect_right(self.ends, start)
+        if i+1 >= len(self.spans):
+            return None
+        old_start, old_end, previous = self.spans[i]
+        onset, turn_end, incoming = self.spans[i+1]
+        if not (old_start <= start < old_end and onset < end <= turn_end):
+            return None
+        if (len(previous) != 1 or len(incoming) != 1 or previous == incoming
+                or not self.supported.issuperset(previous | incoming) or onset-old_end < .30):
+            return None
+        if self.speaker(start, end) != "incerta":
+            return None
+        # An uncovered stretch in the model output can contain a third voice.
+        # Check that it is actually quiet relative to the incoming audio.
+        rms = self._rms_integral
+        speech_level = (rms(end)-rms(onset)) / (100*(end-onset))
+        gap_level = (rms(onset)-rms(old_end)) / (100*(onset-old_end))
+        if speech_level < .0015 or gap_level > .12 * speech_level:
+            return None
+        limit = onset + 3.2
+        for j in range(i+2, len(self.spans)):
+            a, b, voices = self.spans[j]
+            if a >= limit or voices != incoming or a-turn_end > .8:
+                break
+            if a > turn_end and (rms(a)-rms(turn_end)) > 100*(a-turn_end)*.12*speech_level:
+                break
+            turn_end = b
+        return onset, min(turn_end,limit), next(iter(incoming))
+
+
+def _same_timed_word(original, reread):
+    # The second word and both end times guard against matching a repeated
+    # word elsewhere in the isolated turn. Punctuation can change in a crop.
+    token = re.findall(r"\w+", original.word.casefold())
+    return (bool(token) and token == re.findall(r"\w+", reread.word.casefold())
+            and reread.probability >= .65 and abs(original.end-reread.end) <= .22)
+
+
+def realign_handoffs(segments, timeline, decode_window):
+    """Tighten a boundary only when an unprompted read of the incoming turn confirms it."""
+    positioned = [(i,j,w) for i,s in enumerate(segments) for j,w in enumerate(s.words or ())]
+    replacements = {}
+    for (i, j, word), (_, _, following) in zip(positioned, positioned[1:]):
+        window = timeline.handoff_window(word.start, word.end)
+        if window is None:
+            continue
+        left, right, speaker = window
+        if (following.start < word.end-.01 or following.end > right
+                or timeline.speaker(following.start, following.end, exclusive=True) != speaker):
+            continue
+        reread = decode_window(left, right)
+        if len(reread) < 2:
+            continue
+        start = reread[0].start
+        if (not _same_timed_word(word, reread[0]) or not _same_timed_word(following, reread[1])
+                or not left <= start < word.end-.04
+                or timeline.speaker(start, word.end, exclusive=True) != speaker):
+            continue
+        if i not in replacements:
+            replacements[i] = list(segments[i].words)
+        replacements[i][j] = replace(word, start=start)
+    return [replace(s, words=replacements[i]) if i in replacements else s
+            for i,s in enumerate(segments)]
 
 
 def clean_samples(turns, samples):

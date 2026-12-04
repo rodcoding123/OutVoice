@@ -13,6 +13,7 @@ import asr
 import echo
 from review import review_track
 from remote import label_remote, diarize_path, VoiceTimeline, clean_samples
+from voice_timeline import realign_handoffs
 from store import ROOT, apply_spellings, vocabulary
 
 MODELS = ROOT / "modelos"
@@ -181,6 +182,12 @@ def process(folder, lang, progress, context=None):
             # A one-to-one briefing is a hint; an extra remote speaker changes attribution.
             fixed = ""
         if timeline and not fixed:
+            def decode_turn(left, right):
+                interval = (round(left*asr.RATE), round(right*asr.RATE))
+                progress("Conferindo a troca de voz no áudio…")
+                reread = asr.decode(model, samples, [interval], language, track, lambda _: None)
+                return [w for segment in reread for w in segment.words]
+            segments = realign_handoffs(segments,timeline,decode_turn)
             rows = list(utterances(segments,timeline,track,review=True))
             grouped = True
         if track=="chamada" and not fixed and not grouped and segments:

@@ -1,6 +1,9 @@
 #Requires -Version 5.1
 [CmdletBinding()]
-param([string]$Destination = (Join-Path $PSScriptRoot 'outvoice-demo.wav'))
+param(
+    [string]$Destination = (Join-Path $PSScriptRoot 'outvoice-demo.wav'),
+    [switch]$PassThru
+)
 
 $ErrorActionPreference = 'Stop'
 $target = [IO.Path]::GetFullPath($Destination)
@@ -28,7 +31,11 @@ try {
         }
     } finally { $stream.Close() }
     [IO.File]::Move($temporary, $target)
-    Write-Output "Import this English demo in OutVoice: $target"
+    if ($PassThru) {
+        [pscustomobject]@{ Path = $target; VoiceCount = [Math]::Min(2, $voices.Count) }
+    } else {
+        Write-Output "Import this English demo in OutVoice: $target"
+    }
 } finally {
     if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary }
 }

@@ -232,7 +232,9 @@ class App:
         self.fill_speech()
         grouped = {}
         for row in rows:
-            grouped.setdefault(row["key"],[]).append(row)
+            key = row["key"]
+            if key and "incerta" not in key:
+                grouped.setdefault(key,[]).append(row)
         self.voice_rows = {}
         self.voice_samples = self.library.samples(self.current)
         for key, group in grouped.items():
@@ -240,22 +242,29 @@ class App:
             self.voice_rows[key] = ranked[0]
             if key not in self.voice_samples:
                 self.voice_samples[key] = ranked[:2]
-        ttk.Label(voices, text="Ouça as amostras da voz antes de confirmar o nome.", wraplength=510).pack(anchor="w", pady=(0, 10))
+        hint = ("Ouça as amostras da voz antes de confirmar o nome." if grouped
+                else "Nenhuma voz identificada nesta reunião.")
+        if any(row["key"] not in grouped for row in rows):
+            hint += " Atribua as falas sem voz identificada na aba Transcrição."
+        ttk.Label(voices, text=hint, wraplength=510).pack(anchor="w", pady=(0, 10))
         self.voice_tree = evidence_table(voices, ("who", "count", "sample"), ("Voz", "Falas", "Amostra"), (130, 65, 315))
         for k, r in self.voice_rows.items():
             self.voice_tree.insert("", "end", iid=k, values=(r["speaker"], len(grouped[k]), r["text"]))
-        self.voice_tree.selection_set(next(iter(self.voice_rows)))
+        if self.voice_rows:
+            self.voice_tree.selection_set(next(iter(self.voice_rows)))
         controls = ttk.Frame(voices)
         controls.pack(fill="x", pady=(8, 0))
-        button(controls, "Ouvir amostra 1", self.play_voice).pack(side="left", padx=(0, 7))
+        first = button(controls, "Ouvir amostra 1", self.play_voice)
+        first.pack(side="left", padx=(0, 7))
         second = button(controls, "Ouvir amostra 2", lambda:self.play_voice(1))
         second.pack(side="left",padx=(0,7))
         confirm = button(controls, "Confirmar nome", self.rename, True)
         confirm.pack(side="left")
         def update_samples(event=None):
             key = self.selected(self.voice_tree)
+            first.configure(state="normal" if key else "disabled")
             second.configure(state="normal" if len(self.voice_samples.get(key,[]))>1 else "disabled")
-            confirm.configure(state="normal" if key and "incerta" not in key else "disabled")
+            confirm.configure(state="normal" if key else "disabled")
         self.voice_tree.bind("<<TreeviewSelect>>", update_samples)
         update_samples()
         self.voice_tree.bind("<Double-1>", lambda _: self.rename())
@@ -353,7 +362,7 @@ class App:
 
     def rename(self):
         key = self.selected(self.voice_tree)
-        if key and "incerta" not in key:
+        if key in self.voice_rows:
             name = ask_name(self.root,"Confirmar voz","Nome desta pessoa na reunião",self.voice_rows[key]["speaker"])
             if name:
                 self.library.rename(self.current, key, name)
@@ -364,7 +373,9 @@ class App:
     def fix_segment(self):
         seq = self.selected(self.speech_tree)
         if seq:
-            name = ask_name(self.root,"Corrigir trecho","Quem falou neste trecho?",self.data[int(seq)]["speaker"])
+            row = self.data[int(seq)]
+            initial = row["speaker"] if row["key"] in self.voice_rows else ""
+            name = ask_name(self.root,"Corrigir trecho","Quem falou neste trecho?",initial)
             if name:
                 self.library.assign(self.current, int(seq), name)
                 self.render()
