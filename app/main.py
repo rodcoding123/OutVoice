@@ -15,6 +15,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from store import Library, ROOT, clock
 from paths import PYTHON
+from model_setup import ModelSetup
 
 from studio import BG as PAPER, PANEL, TEXT as INK, MUTED, EDGE, CYAN, AMBER, theme, symbol, TrackMap, MeetingShelf
 STATES = {"pronta": "Pronta", "gravando": "Gravando", "processando": "Processando",
@@ -100,6 +101,7 @@ class App:
     def __init__(self, root, library):
         self.root, self.library = root, library
         self.current = self.active = self.recorder = self.worker = None
+        self.model_setup = ModelSetup()
         self.items, self.data, self.voice_rows = [], {}, {}
         self.play_lock = threading.Lock()
         root.title("OutVoice · Reuniões")
@@ -131,10 +133,13 @@ class App:
         self.shelf=MeetingShelf(self.sidebar,self.font,self.mono,self.select_meeting)
         self.shelf.pack(fill="both",expand=True)
         button(self.sidebar,"Conectar IA via MCP",self.connection).pack(anchor="w",pady=(12,0))
+        button(self.sidebar,"Modelos de voz",self.show_models).pack(anchor="w",pady=(6,0))
         tk.Frame(content,width=1,bg=EDGE).pack(side="left",fill="y")
         self.body=ttk.Frame(content,padding=(24,19,24,12))
         self.body.pack(side="left",fill="both",expand=True)
         self.reload()
+        if not self.model_setup.status()["ready"]:
+            root.after_idle(self.show_models)
         root.protocol("WM_DELETE_WINDOW",self.close)
         root.after(700,self.poll)
 
@@ -683,6 +688,51 @@ class App:
                     self.status_label.configure(text=meeting["detail"])
         finally:
             self.root.after(700, self.poll)
+
+    def show_models(self):
+        window = tk.Toplevel(self.root)
+        window.title("Modelos de voz")
+        window.transient(self.root)
+        panel = ttk.Frame(window, padding=18)
+        panel.pack(fill="both", expand=True)
+        ttk.Label(panel, text="Modelos de voz", style="Title.TLabel").pack(anchor="w")
+        summary = ttk.Label(panel, wraplength=460)
+        summary.pack(anchor="w", pady=8)
+        details = ttk.Label(panel, wraplength=460, justify="left")
+        details.pack(anchor="w")
+        status_line = ttk.Label(panel, wraplength=460)
+        status_line.pack(anchor="w", pady=8)
+        def install():
+            try:
+                self.model_setup.start()
+            except (OSError, ValueError) as exc:
+                messagebox.showerror("Modelos de voz", str(exc), parent=window)
+            else:
+                update()
+        commit = button(panel, "Instalar todos os modelos", install, True)
+        commit.pack(anchor="e")
+        def update():
+            if not window.winfo_exists():
+                return
+            status = self.model_setup.status()
+            summary.configure(text=(
+                f"{status['download']/1e9:.2f} GB para baixar · {status['installedBytes']/1e9:.2f} GB instalados ao concluir\n"
+                f"{status['required']/1e9:.2f} GB necessários durante a instalação · {status['free']/1e9:.2f} GB livres"
+            ).replace(".", ","))
+            lines = []
+            for model in status["models"]:
+                size = f"{model['bytes']/1e6:.1f}".replace(".", ",")
+                lines.append(f"{model['name']} · {size} MB\n{model['config']}")
+            details.configure(text="\n\n".join(lines))
+            progress = status["progress"]
+            message = "Todos os modelos estão disponíveis." if status["ready"] else status["detail"]
+            if status["running"] and progress:
+                message += f" · {progress['received']/progress['total']:.0%}"
+            status_line.configure(text=message)
+            commit.configure(state="disabled" if status["ready"] or status["running"] else "normal")
+            if status["running"]:
+                window.after(900, update)
+        update()
 
     def connection(self):
         window = modal(self.root, "Conectar IA via MCP")

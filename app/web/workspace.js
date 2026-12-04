@@ -470,7 +470,15 @@
   });
   $("quick").onclick=palette;$("find").onclick=openFind;$("more").onclick=menu;
   $("new").onclick=run(newCapture);$("import").onclick=run(()=>window.VozesDialogs.setup(true));$("connection").onclick=run(()=>window.VozesDialogs.mcp());
+  $("models").onclick=run(()=>window.VozesDialogs.models());
   window.VozesUI={rpc,notify,getMeeting:()=>state.data,groups,refresh,playClip,unidentified};
-  refresh().catch(error=>{$("view").replaceChildren(info(error.message),button("Tentar novamente","restore",()=>refresh()));});
+  document.addEventListener("DOMContentLoaded",()=>{
+    refresh().then(async()=>{
+      try {
+        const models=await rpc("models");
+        if(models && !models.ready) await window.VozesDialogs.models(models);
+      } catch(error) { notify(error.message || error); }
+    }).catch(error=>{$("view").replaceChildren(info(error.message),button("Tentar novamente","restore",()=>refresh()));});
+  },{once:true});
   setInterval(poll,1300);
 })();

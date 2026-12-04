@@ -174,6 +174,8 @@
   }
 
   async function setup(importing = false) {
+    const modelState=await ui().rpc("models");
+    if(modelState && !modelState.coreReady) return models(modelState);
     const s = modal(importing ? "Importar reunião" : "Nova gravação", "setup");
     if (!s) return;
     s.message(importing ? "Carregando opções de importação…" : "Buscando dispositivos de áudio…");
@@ -416,6 +418,65 @@
     input.select();
   }
 
+  async function models(initial) {
+    if(active?.open) return;
+    const current=initial || await ui().rpc("models");
+    const s=modal("Modelos de voz","model-setup");
+    if(!s) return;
+    const disk=el("p","help"), cards=el("ul","model-list");
+    const meter=el("progress","model-progress");
+    meter.setAttribute("aria-label","Instalação dos modelos");
+    const detail=el("p","help");
+    detail.setAttribute("role","status");
+    s.add(el("p","help","Instale uma vez para transcrever e separar as vozes no computador."),disk,cards,meter,detail);
+    const close=button("Fechar","quiet",()=>s.dialog.close());
+    s.footer.append(close);
+    let poll;
+    const bytes=n=>new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n>=1e9?n/1e9:n/1e6)+(n>=1e9?" GB":" MB");
+    const commit=s.save("Instalar todos os modelos",async()=>{
+      render(await ui().rpc("installModels"));
+      await update();
+    });
+    function render(status) {
+      const summary=[bytes(status.installedBytes)+" instalados ao concluir",bytes(status.free)+" livres"];
+      if(status.download) summary.unshift(bytes(status.download)+" para baixar");
+      if(status.required) summary.push(bytes(status.required)+" necessários durante a instalação");
+      disk.textContent=summary.join(" · ");
+      cards.replaceChildren(...status.models.map(model=>{
+        const row=el("li","model-card");
+        const title=el("div","model-title");
+        title.append(el("strong",null,model.name),el("span",null,bytes(model.bytes)));
+        row.append(title,el("div","help",model.purpose),el("div","model-config",
+          model.config+(model.installed?" · Disponível":"")));
+        return row;
+      }));
+      meter.hidden=!status.running;
+      if(status.running&&status.progress) {
+        meter.max=status.progress.total;
+        meter.value=status.progress.received;
+      } else meter.removeAttribute("value");
+      detail.textContent=status.running ? (status.detail || "Verificando os arquivos locais antes do download…") :
+        status.ready ? "Todos os modelos estão disponíveis." : status.failed ?
+          (status.detail || "A instalação parou. Tente novamente para aproveitar os arquivos já verificados.") :
+          status.required>status.free ? "Libere espaço para baixar e extrair os modelos." : "";
+      commit.hidden=status.ready || status.running;
+      commit.disabled=status.running || status.required>status.free;
+      close.textContent=status.ready?"Concluir":"Fechar";
+    }
+    async function update() {
+      if(!s.dialog.open) return;
+      try {
+        const status=await ui().rpc("models");
+        if(!s.dialog.open) return;
+        render(status);
+        if(status.running) poll=setTimeout(update,1100);
+      } catch(error) { s.message(error.message,true); }
+    }
+    s.dialog.addEventListener("close",()=>clearTimeout(poll),{once:true});
+    render(current);
+    if(current.running) await update();
+  }
+
   async function mcp() {
     const s = modal("Conectar IA via MCP","mcp");
     if (!s) return;
@@ -441,5 +502,5 @@
     copy.focus();
   }
 
-  window.VozesDialogs = {setup, review, name, group, mcp};
+  window.VozesDialogs = {setup, review, name, group, models, mcp};
 })();

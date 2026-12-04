@@ -10,6 +10,7 @@ import stat
 import sys
 import tarfile
 import tempfile
+import time
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 import zipfile
@@ -35,9 +36,10 @@ def installed(path, expected):
         return hashlib.file_digest(source, "sha256").hexdigest() in digests
 
 
-def copy_verified(source, target, expected):
+def copy_verified(source, target, expected, progress=None):
     digest = hashlib.sha256()
     size = 0
+    last = 0.
     with target.open("xb") as output:
         while chunk := source.read(CHUNK_SIZE):
             size += len(chunk)
@@ -45,11 +47,14 @@ def copy_verified(source, target, expected):
                 raise ValueError(f"Download exceeds the pinned size: {target.name}")
             digest.update(chunk)
             output.write(chunk)
+            if progress and time.monotonic() - last >= .7:
+                progress(size, expected["bytes"])
+                last = time.monotonic()
     if size != expected["bytes"] or digest.hexdigest() != expected["sha256"]:
         raise ValueError(f"Size or SHA-256 mismatch: {expected.get('path', target.name)}")
 
 
-def download(asset, target):
+def download(asset, target, progress=False):
     url = asset["url"]
     print(f"Downloading {url.rsplit('/', 1)[-1]} ({asset['bytes']:,} bytes)", flush=True)
     if urlsplit(url).scheme != "https":
@@ -58,7 +63,10 @@ def download(asset, target):
     with urlopen(request, timeout=90) as response:
         if urlsplit(response.geturl()).scheme != "https":
             raise ValueError("The download redirected away from HTTPS")
-        copy_verified(response, target, asset)
+        def report(received, total):
+            print(json.dumps({"file": urlsplit(url).path.rsplit("/", 1)[-1],
+                              "received": received, "total": total}), flush=True)
+        copy_verified(response, target, asset, report if progress else None)
 
 
 def extract_members(archive, kind, pending, stage):
@@ -133,8 +141,10 @@ def run(args):
         with tempfile.TemporaryDirectory(prefix=".outvoice-", dir=root) as temp:
             stage = Path(temp)
             blob = stage / "download"
-            download(asset, blob)
+            download(asset, blob, args.progress)
             if "archive" in asset:
+                if args.progress:
+                    print("Extraindo e verificando os arquivos do modelo…", flush=True)
                 extract_members(blob, asset["archive"], pending, stage)
             for entry in pending:
                 target = destination(root, entry["path"])
@@ -153,9 +163,20 @@ def main():
                         help="select a bundle; repeat to combine (default: all)")
     parser.add_argument("--verify-only", action="store_true",
                         help="verify installed files offline without changing them")
+    parser.add_argument("--progress", action="store_true", help="print download progress as JSON lines")
     args = parser.parse_args()
     try:
-        return run(args)
+        if args.verify_only or sys.platform != "win32":
+            return run(args)
+        import msvcrt
+        args.dest.mkdir(parents=True, exist_ok=True)
+        with (args.dest / ".install.lock").open("a+b") as lock:
+            lock.seek(0)
+            try:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                raise ValueError("Outro processo já está instalando modelos nesta pasta.") from None
+            return run(args)
     except (OSError, EOFError, ValueError, http.client.HTTPException,
             tarfile.TarError, zipfile.BadZipFile) as error:
         print(f"Model setup failed: {error}", file=sys.stderr)

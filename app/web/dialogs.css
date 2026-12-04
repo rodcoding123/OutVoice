@@ -81,3 +81,10 @@
   .vz-dialog .vz-reading { grid-template-columns: 1fr; gap: 2px; }
   .vz-dialog .vz-discard { width: 100%; justify-content: flex-start; }
 }
+.vz-model-setup{width:min(650px,calc(100vw - 32px))}
+.vz-model-list{list-style:none;margin:12px 0;padding:0}
+.vz-model-card{padding:9px 0;border-bottom:1px solid var(--soft-line)}
+.vz-model-title{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
+.vz-model-title span,.vz-model-config{color:var(--muted);font-size:12px}
+.vz-model-card .vz-help{margin:3px 0}
+.vz-model-progress{width:100%;accent-color:var(--accent)}

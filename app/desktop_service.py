@@ -11,6 +11,7 @@ import wave
 
 from store import Library, ROOT
 from paths import PYTHON
+from model_setup import ModelSetup
 
 
 TRACKS = ("microfone", "chamada", "arquivo")
@@ -53,6 +54,7 @@ class DesktopService:
         self.closing = False
         self.guard = threading.RLock()
         self.finished = threading.Event()
+        self.model_setup = ModelSetup()
         self.library.recover()
         # A worker can finish normally even when the previous host window disappeared.
         self.active = next((m["id"] for m in self.library.meetings(limit=-1) if m["state"]=="processando"),None)
@@ -246,6 +248,14 @@ class DesktopService:
     def setGroup(self, id, name):
         return self.library.set_group(id, name)
 
+    def models(self):
+        return self.model_setup.status()
+
+    def installModels(self):
+        if self.active:
+            raise ValueError(BUSY)
+        return self.model_setup.start()
+
     def mcp(self):
         server = {"command":str(PYTHON),"args":["-s","-X","utf8",str(ROOT/"app/mcp_server.py")]}
         if self.library.directory.resolve() != (ROOT/"dados").resolve():
@@ -271,7 +281,7 @@ class DesktopService:
 
     def dispatch(self, method, params):
         if method not in ("list","meeting","status","setup","start","stop","retry","review","dismiss","restore",
-                          "assign","rename","setGroup","mcp","shutdown"):
+                          "assign","rename","setGroup","models","installModels","mcp","shutdown"):
             raise ValueError("Operação desconhecida.")
         if not isinstance(params,dict):
             raise ValueError("Parâmetros inválidos.")
