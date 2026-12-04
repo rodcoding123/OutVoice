@@ -6,6 +6,7 @@ import subprocess
 import wave
 from pathlib import Path
 
+import av
 import numpy as np
 import sherpa_onnx as so
 
@@ -42,20 +43,32 @@ def diarize_path(path, models, threads, progress):
     try:
         # Read just the selected crops, including when the microphone has been
         # echo-cleaned into a temporary WAV. No voiceprints leave this call.
-        with wave.open(str(path),"rb") as src:
-            if (src.getnchannels(),src.getsampwidth(),src.getframerate()) != (1,2,16000):
+        with wave.open(str(path), "rb") as src:
+            if (src.getnchannels(), src.getsampwidth()) != (1, 2):
                 return turns
-            extractor = _extractor(embedding_model,threads)
-            vectors = []
-            for a,b,_ in windows:
-                src.setpos(min(src.getnframes(),round(a*16000)))
-                clip = np.frombuffer(src.readframes(round(b*16000)-round(a*16000)), dtype="<i2")
-                vectors.append(_embedding(extractor,clip.astype(np.float32)/32768))
+            extractor = _extractor(embedding_model, threads)
+            vectors = [_embedding(extractor, _read_embedding_crop(src, start, end))
+                       for start, end, _ in windows]
         return choose_turns(turns,windows,vectors,replay)
-    except (OSError, EOFError, wave.Error, ValueError, RuntimeError):
+    except (OSError, EOFError, wave.Error, ValueError, RuntimeError, av.error.FFmpegError):
         # Optional cross-check: a missing/corrupt secondary runtime must not
         # invalidate a successful primary diarization.
         return turns
+
+
+def _read_embedding_crop(src, start, end):
+    rate = src.getframerate()
+    first = min(src.getnframes(), round(start * rate))
+    src.setpos(first)
+    clip = np.frombuffer(src.readframes(round(end * rate) - first), dtype="<i2")
+    if rate != 16000 and len(clip):
+        # Resample this crop on its own so native turns stay on the original clock.
+        frame = av.AudioFrame.from_ndarray(clip.reshape(1, -1), format="s16", layout="mono")
+        frame.sample_rate = rate
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)
+        frames = resampler.resample(frame) + resampler.resample(None)
+        clip = np.concatenate([frame.to_ndarray().ravel() for frame in frames]) if frames else clip[:0]
+    return clip.astype(np.float32) / 32768
 
 
 def _native_turns(path, model, executable, threads, preset):
