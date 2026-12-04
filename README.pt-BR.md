@@ -6,9 +6,17 @@ Grave seu microfone e o áudio da chamada em faixas separadas, leia a conversa p
 
 **[English](README.md)** · [Compilar no Windows](docs/build.md) · [Configurar o MCP](docs/mcp.md) · [Modelos e licenças](docs/models.md)
 
-![Reunião fictícia no OutVoice com duas pessoas, trechos a revisar e o player de áudio.](docs/assets/workspace-pt-BR.png)
+![Transcrição de uma revisão de produto no OutVoice, com a biblioteca de reuniões na barra lateral.](docs/assets/workspace-pt-BR.png)
+
+| Vozes e filtro por grupo | Notas e falas de origem |
+| --- | --- |
+| ![Três vozes com amostras e a biblioteca filtrada pelo grupo Produto.](docs/assets/vozes-pt-BR.png) | ![Decisões, responsáveis e prazos no tema claro.](docs/assets/notas-pt-BR.png) |
+
+*As capturas usam reuniões fictícias.*
 
 ## Começar no Windows
+
+**[Baixar o ZIP portátil para Windows x64](https://github.com/rodcoding123/OutVoice/releases/download/v0.1.3/OutVoice-v0.1.3-Windows-x64.zip).** Extraia a pasta inteira e execute **Iniciar OutVoice.cmd**. O Python já vem no pacote. No primeiro uso, o iniciador baixa os modelos de voz.
 
 Use Windows 10 ou 11 de 64 bits, Python 3.11 x64 com Tk e o WebView2 Runtime para a interface moderna. No PowerShell, execute os comandos abaixo. O primeiro preparo baixa as dependências e os modelos. A gravação e a transcrição rodam no seu computador.
 

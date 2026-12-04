@@ -9,9 +9,13 @@ Record both sides of a call on Windows. Read it back by speaker, click a timesta
 
 **[Português do Brasil](README.pt-BR.md)** · [Build on Windows](docs/build.md) · [Connect an AI client](docs/mcp.md) · [Model downloads](docs/models.md)
 
-![OutVoice showing a fictional product review, named speakers, flagged passages and an audio player.](docs/assets/workspace-pt-BR.png)
+![OutVoice showing the transcript of a fictional product review alongside a populated meeting library.](docs/assets/workspace-pt-BR.png)
 
-*A synthetic meeting in the Brazilian Portuguese desktop interface.*
+| Speakers and group filter | Notes and source passages |
+| --- | --- |
+| ![Three speaker profiles with audio samples and the library filtered to Product.](docs/assets/vozes-pt-BR.png) | ![Decisions, owners and deadlines in the light theme.](docs/assets/notas-pt-BR.png) |
+
+*Screenshots use fictional meetings in the Brazilian Portuguese desktop interface.*
 
 ## From a call to a quote
 
@@ -20,6 +24,8 @@ Record both sides of a call on Windows. Read it back by speaker, click a timesta
 | Record your microphone and the selected Windows audio output on separate tracks, or import an existing recording. | Confirm speaker names, listen to uncertain words and compare the recognition results. Each note links to its source. | Ask who agreed to an action, request the exact quote and timestamp, or prepare a glossary for the next meeting. |
 
 ## Run it
+
+**[Download the portable Windows x64 ZIP](https://github.com/rodcoding123/OutVoice/releases/download/v0.1.3/OutVoice-v0.1.3-Windows-x64.zip).** Extract the entire folder and run **Iniciar OutVoice.cmd**. Python is included. The launcher downloads the local speech models on first use.
 
 Use **Windows 10 or 11 x64**, **Python 3.11 x64** with Tk, and the **WebView2 Runtime** for the modern interface. Run these commands in PowerShell. The initial setup downloads dependencies and speech models. Once installed, capture and transcription run locally.
 
