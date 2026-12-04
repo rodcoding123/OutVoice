@@ -36,6 +36,6 @@ Peça ao cliente de IA para preparar uma reunião com título, idioma e vocabul�
 
 ## Dados e licença
 
-A pasta local `dados/` reúne os WAVs, as transcrições e o banco SQLite. Para fazer backup, feche o OutVoice e os clientes conectados e copie a pasta inteira. Os testes do repositório usam dados sintéticos. [Como contribuir](CONTRIBUTING.md)
+A pasta local `dados/` reúne os WAVs, as transcrições e o banco SQLite. Para fazer backup, feche o OutVoice e os clientes conectados e copie a pasta inteira. Os testes usam conversas sintéticas e trechos públicos de audiolivros para conferir quem falou nas trocas rápidas. [Como reproduzir os testes](CONTRIBUTING.md#reproduce-the-36-turn-speaker-regression)
 
 O código original do OutVoice usa **GPL-3.0-only**. Cada modelo e componente de terceiros segue os termos de sua própria distribuição. [Licença](LICENSE) · [Fontes dos modelos](docs/models.md)

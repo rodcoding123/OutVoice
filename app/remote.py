@@ -3,19 +3,21 @@ import json
 import math
 import os
 import subprocess
+import wave
 from pathlib import Path
 
 import numpy as np
 import sherpa_onnx as so
 
 from voice_timeline import VoiceTimeline, clean_samples
+from speaker_consistency import audit_windows, choose_turns, identify, prototypes, unit
 
 
 def diarize_path(path, models, threads, progress):
     """Return overlapping speaker turns, or None so the caller can use sherpa.
 
-    Use the streaming state machine with long offline-style chunks. Full-file
-    attention exceeds the native model's positional limit on longer meetings.
+    Start with the long-chunk preset. Repeated identity conflicts between
+    clean voice samples can trigger a second pass with shorter chunks.
     """
     package = Path(models).resolve() / "nemotron-diarization"
     executable = package / "bin" / "nemo-speech.exe"
@@ -24,6 +26,39 @@ def diarize_path(path, models, threads, progress):
         progress("Separando vozes com o modelo alternativo local…")
         return None
     progress("Identificando vozes e sobreposições com Nemotron…")
+    turns = _native_turns(path, model, executable, threads, "v3-offline")
+    if turns is None:
+        progress("Nemotron indisponível nesta faixa. Usando a separação local alternativa…")
+        return None
+    windows = audit_windows(turns)
+    embedding_model = Path(models) / "nemo_en_titanet_small.onnx"
+    if not windows or not embedding_model.is_file():
+        return turns
+
+    def replay():
+        progress("Conferindo identidades de voz com janelas mais curtas…")
+        return _native_turns(path, model, executable, threads, "v3-streaming")
+
+    try:
+        # Read just the selected crops, including when the microphone has been
+        # echo-cleaned into a temporary WAV. No voiceprints leave this call.
+        with wave.open(str(path),"rb") as src:
+            if (src.getnchannels(),src.getsampwidth(),src.getframerate()) != (1,2,16000):
+                return turns
+            extractor = _extractor(embedding_model,threads)
+            vectors = []
+            for a,b,_ in windows:
+                src.setpos(min(src.getnframes(),round(a*16000)))
+                clip = np.frombuffer(src.readframes(round(b*16000)-round(a*16000)), dtype="<i2")
+                vectors.append(_embedding(extractor,clip.astype(np.float32)/32768))
+        return choose_turns(turns,windows,vectors,replay)
+    except (OSError, EOFError, wave.Error, ValueError, RuntimeError):
+        # Optional cross-check: a missing/corrupt secondary runtime must not
+        # invalidate a successful primary diarization.
+        return turns
+
+
+def _native_turns(path, model, executable, threads, preset):
     path = Path(path).resolve()
     try:
         # All staged filenames are ASCII. Relative arguments also work when the
@@ -35,7 +70,7 @@ def diarize_path(path, models, threads, progress):
     # speaker into the first word of the next turn.
     command = [str(executable), "diarize", path.name,
                "--model", model_arg, "--device", "cpu",
-               "--preset", "v3-offline", "--pad-onset", "0.12", "--pad-offset", "0.06",
+               "--preset", preset, "--pad-onset", "0.12", "--pad-offset", "0.06",
                "--min-duration-on", "0.24",
                "--format", "json"]
     try:
@@ -58,61 +93,32 @@ def diarize_path(path, models, threads, progress):
             turns.append((a, b, f"voz-{key - 1}"))
         return sorted(turns)
     except (OSError, subprocess.SubprocessError, KeyError, ValueError, TypeError):
-        progress("Nemotron indisponível nesta faixa. Usando a separação local alternativa…")
         return None
 
 
-def unit(v):
-    return v/max(1e-8,float(np.linalg.norm(v)))
+def _extractor(model, threads):
+    config = so.SpeakerEmbeddingExtractorConfig(model=str(model),num_threads=min(3,threads))
+    return so.SpeakerEmbeddingExtractor(config)
 
 
-def prototypes(vectors):
-    """Average-linkage on a bounded set of anchors. Singletons cannot identify a person."""
-    similarity=vectors@vectors.T
-    np.fill_diagonal(similarity,-np.inf)
-    clusters=[[i] for i in range(len(vectors))]
-    while len(clusters)>1:
-        i,j=np.unravel_index(np.argmax(similarity),similarity.shape)
-        if similarity[i,j]<.43:
-            break
-        a,b=sorted((int(i),int(j)))
-        counts=(len(clusters[a]),len(clusters[b]))
-        with np.errstate(invalid="ignore"):
-            merged=(similarity[a]*counts[0]+similarity[b]*counts[1])/sum(counts)
-        similarity[a,:]=merged
-        similarity[:,a]=merged
-        similarity[a,a]=-np.inf
-        similarity=np.delete(np.delete(similarity,b,axis=0),b,axis=1)
-        clusters[a]+=clusters.pop(b)
-    return np.asarray([unit(vectors[c].mean(axis=0)) for c in clusters if len(c)>=2])
-
-
-def identify(vector, centers, minimum=.51):
-    if vector is None or not len(centers):
+def _embedding(extractor, part):
+    if len(part) < 12800:
         return None
-    scores=centers@vector
-    ranked=np.argsort(scores)
-    best=int(ranked[-1])
-    if scores[best]<minimum or (len(ranked)>1 and scores[best]-scores[ranked[-2]]<.12):
-        return None
-    return best
+    stream = extractor.create_stream()
+    stream.accept_waveform(16000,part)
+    stream.input_finished()
+    if extractor.is_ready(stream):
+        return unit(np.asarray(extractor.compute(stream),dtype=np.float32))
+    return None
 
 
 def label_remote(rows,samples,model,threads):
     anchors=[i for i,r in enumerate(rows) if r["end"]-r["start"]>=1.9 and r["text"]!="[Fala a conferir]"]
     if len(anchors)<6:
         return False
-    extractor=so.SpeakerEmbeddingExtractor(so.SpeakerEmbeddingExtractorConfig(model=str(model),num_threads=threads))
+    extractor = _extractor(model,threads)
     def embed(start,end):
-        part=samples[int(start*16000):int(end*16000)]
-        if len(part)<12800:
-            return None
-        stream=extractor.create_stream()
-        stream.accept_waveform(16000,part)
-        stream.input_finished()
-        if extractor.is_ready(stream):
-            return unit(np.asarray(extractor.compute(stream),dtype=np.float32))
-        return None
+        return _embedding(extractor, samples[int(start*16000):int(end*16000)])
     if len(anchors)>96:
         anchors=[anchors[i] for i in np.linspace(0,len(anchors)-1,96,dtype=int)]
     known={i:embed(rows[i]["start"],rows[i]["end"]) for i in anchors}

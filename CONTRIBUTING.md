@@ -20,6 +20,17 @@ $env:OUTVOICE_TEST_DEMO = '1'
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_demo_pipeline.py -v
 ```
 
+### Reproduce the 36-turn speaker regression
+
+The regression mixes short excerpts from three known readers. It compares each turn with its source reader and checks 265 previously scored word intervals. The timestamp fixture records which speaker assignments were correct, wrong or unresolved in v0.1.1. Speaker labels are anonymous throughout processing. The test matches them to the readers only for scoring.
+
+With the Windows model bundle installed, point the test at a local copy of the [LibriSpeech test-clean archive from OpenSLR](https://www.openslr.org/12/). The test constructs the recording in a temporary directory. It verifies the WAV digest before running the same diarizer used by the meeting worker.
+
+```powershell
+$env:OUTVOICE_TEST_LIBRISPEECH = 'D:\corpora\test-clean.tar.gz'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_rapid_turns_audio.py -v
+```
+
 ## Report an audio issue
 
 Describe the Windows version, input and output devices, meeting language and whether you recorded live or imported a file. If a speaker label or word was wrong, give the expected and actual results using a short, invented example. A two-track synthetic recording makes echo and speaker handoffs easier to reproduce. Keep real conversations, personal vocabulary, databases and access tokens out of public issues and pull requests.
