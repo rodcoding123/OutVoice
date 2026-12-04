@@ -35,6 +35,7 @@
   }
   document.querySelectorAll("[data-icon]").forEach(n => n.append(icon(n.dataset.icon)));
   const state = {meetings:[], id:null, data:null, active:null, stage:null, status:{}, tab:"transcript",
+    groupFilter:"all",
     pending:false, query:"", find:false, track:"", clipEnd:null, voiceRows:new Map()};
   function safeRead(key) { try { return localStorage.getItem(key); } catch { return null; } }
   function safeWrite(key,value) { try { localStorage.setItem(key,value); } catch {} }
@@ -81,9 +82,20 @@
     if (day.toDateString()===yesterday.toDateString()) return "Ontem";
     return dateLabel(m,{day:"numeric",month:"short",year:day.getFullYear()!==now.getFullYear()?"numeric":undefined});
   }
+  function groups() {
+    return [...new Set(state.meetings.map(m=>m.conversation_group).filter(Boolean))]
+      .sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  }
   function shelf() {
+    const filter=$("groupFilter");
+    const options=[["all","Todos os grupos"],["none","Sem grupo"],...groups().map(name=>["g:"+name,name])];
+    filter.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
+    if (!options.some(([value])=>value===state.groupFilter)) state.groupFilter="all";
+    filter.value=state.groupFilter;
+    const visible=state.meetings.filter(m=>state.groupFilter==="all" ||
+      state.groupFilter===(m.conversation_group ? "g:"+m.conversation_group : "none"));
     const items=document.createDocumentFragment(); let last="";
-    for(const m of state.meetings){
+    for(const m of visible){
       const group=dayGroup(m);
       if(group!==last){items.append(el("div","day-group",group)); last=group;}
       const b=button(m.title,"wave",()=>selectMeeting(m.id),"shelf-row",true); b.append(el("span","title",m.title));
@@ -91,9 +103,10 @@
       if(m.id===state.active) b.append(el("i","live-dot"));
       items.append(b);
     }
-    if(!state.meetings.length) items.append(el("div","day-group","Nenhuma reunião salva"));
+    if(!visible.length) items.append(el("div","day-group",state.meetings.length ? "Nenhuma reunião neste filtro" : "Nenhuma reunião salva"));
     $("shelf").replaceChildren(items);
   }
+  $("groupFilter").onchange=event=>{state.groupFilter=event.target.value; shelf();};
   function compact(){return matchMedia("(max-width:720px)").matches;}
   function selectMeeting(id) {
     if(compact()) app.classList.add("collapsed");
@@ -147,6 +160,9 @@
     if(m.duration>0) meta.append(metaValue("clock",m.duration>=60?Math.round(m.duration/60)+" min":Math.round(m.duration)+" s"));
     if(d.rows.length) meta.append(metaValue("users",state.voiceRows.size+(state.voiceRows.size===1?" voz":" vozes")));
     if(languages[m.lang]) meta.append(metaValue("globe",languages[m.lang]));
+    const group=button(m.conversation_group || "Adicionar a grupo","library",()=>window.VozesDialogs.group(),"meeting-group");
+    group.setAttribute("aria-label",m.conversation_group ? "Alterar grupo: "+m.conversation_group : "Adicionar a grupo");
+    meta.append(group);
     if(m.state!=="pronta"){renderStage(); return;}
     const tabsbar=el("div","tabsbar"),tabs=el("nav","tabs"); tabs.setAttribute("aria-label","Seções da reunião");
     for(const [key,label,glyph] of [["transcript","Transcrição","transcript"],["voices","Vozes","users"],["notes","Notas","notes"]]){
@@ -409,12 +425,13 @@
   }
   let resultIndex=0;
   function results(){
-    const pattern=fold($("paletteInput").value.trim()),visible=state.meetings.filter(m=>fold(m.title).includes(pattern));
+    const pattern=fold($("paletteInput").value.trim()),visible=state.meetings.filter(m=>
+      fold(m.title).includes(pattern)||fold(m.conversation_group||"").includes(pattern));
     resultIndex=Math.min(Math.max(resultIndex,0),Math.max(0,visible.length-1));
     const list=$("paletteList");list.replaceChildren();
     visible.forEach((m,i)=>{
       const b=button(m.title,"wave",async()=>{$("palette").close();await selectMeeting(m.id);},"result",true);
-      b.append(el("span","",m.title),el("small","",dateLabel(m,{day:"2-digit",month:"2-digit"})));b.classList.toggle("current",i===resultIndex);
+      b.append(el("span","",m.title),el("small","",m.conversation_group||dateLabel(m,{day:"2-digit",month:"2-digit"})));b.classList.toggle("current",i===resultIndex);
       list.append(b);
     });
     if(!visible.length)list.append(el("p","","Nenhuma reunião encontrada."));
@@ -453,7 +470,7 @@
   });
   $("quick").onclick=palette;$("find").onclick=openFind;$("more").onclick=menu;
   $("new").onclick=run(newCapture);$("import").onclick=run(()=>window.VozesDialogs.setup(true));$("connection").onclick=run(()=>window.VozesDialogs.mcp());
-  window.VozesUI={rpc,notify,getMeeting:()=>state.data,refresh,playClip,unidentified};
+  window.VozesUI={rpc,notify,getMeeting:()=>state.data,groups,refresh,playClip,unidentified};
   refresh().catch(error=>{$("view").replaceChildren(info(error.message),button("Tentar novamente","restore",()=>refresh()));});
   setInterval(poll,1300);
 })();

@@ -13,3 +13,6 @@ html[data-theme=light]{color-scheme:light;--bg:#fff;--panel:#f7f7f7;--surface:#f
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 .sample-bar{margin:10px 0 0 40px}.stage{padding:22px 0}.stage h2{font-size:19px;font-weight:600;letter-spacing:-.4px}.stage .info-state{padding:8px 0 14px}.stage-clock{font-size:27px;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
 .unassigned{margin:16px 0;color:var(--muted)}.unassigned summary{cursor:pointer}.unassigned ul{list-style:none;padding:0}.unassigned .fragment{padding:5px 0;overflow-wrap:anywhere}
+#groupFilter{width:100%;min-height:31px;margin:0 0 9px;padding:4px 8px;border:1px solid var(--soft-line);border-radius:7px;background:var(--panel);color:var(--muted);font-size:12px;cursor:pointer}
+.meeting-group{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 8px;border:1px solid var(--soft-line);border-radius:7px;color:var(--muted);overflow-wrap:anywhere;text-align:left}
+.meeting-group svg{flex:none}

@@ -119,7 +119,8 @@ class Library:
                 CREATE TABLE IF NOT EXISTS meeting (
                     id TEXT PRIMARY KEY, title TEXT NOT NULL, created TEXT NOT NULL,
                     state TEXT NOT NULL, lang TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '',
-                    duration REAL NOT NULL DEFAULT 0, capture_warning TEXT NOT NULL DEFAULT '');
+                    duration REAL NOT NULL DEFAULT 0, capture_warning TEXT NOT NULL DEFAULT '',
+                    conversation_group TEXT NOT NULL DEFAULT '');
                 CREATE TABLE IF NOT EXISTS speaker (
                     meeting TEXT NOT NULL REFERENCES meeting(id), key TEXT NOT NULL,
                     name TEXT NOT NULL, PRIMARY KEY(meeting, key));
@@ -192,10 +193,13 @@ class Library:
                     FOREIGN KEY(meeting,seq) REFERENCES speech(meeting,seq) ON DELETE CASCADE);
                 CREATE TABLE IF NOT EXISTS data_migration (name TEXT PRIMARY KEY);
             """)
-            if "capture_warning" not in {r["name"] for r in conn.execute("PRAGMA table_info(meeting)")}:
-                conn.execute("ALTER TABLE meeting ADD COLUMN capture_warning TEXT NOT NULL DEFAULT ''")
             if not conn.in_transaction:
                 conn.execute("BEGIN IMMEDIATE")
+            columns = {r["name"] for r in conn.execute("PRAGMA table_info(meeting)")}
+            if "capture_warning" not in columns:
+                conn.execute("ALTER TABLE meeting ADD COLUMN capture_warning TEXT NOT NULL DEFAULT ''")
+            if "conversation_group" not in columns:
+                conn.execute("ALTER TABLE meeting ADD COLUMN conversation_group TEXT NOT NULL DEFAULT ''")
             if conn.execute("INSERT OR IGNORE INTO data_migration VALUES('meeting-evidence-v1')").rowcount:
                 from notes import pending_kind
                 legacy = conn.execute("""SELECT v.meeting,v.seq,u.text,v.alternative FROM speech_review v
@@ -537,12 +541,36 @@ class Library:
             c.execute("""DELETE FROM dismissed_review WHERE rowid=(SELECT rowid FROM dismissed_review
                 WHERE meeting=? ORDER BY rowid DESC LIMIT 1)""",(mid,))
 
-    def meetings(self, offset=0, limit=100, ready_only=False):
+    def meetings(self, offset=0, limit=100, ready_only=False, group=None):
         if not self.db.exists():
             return []
-        where = "WHERE state='pronta'" if ready_only else ""
+        filters = ["state='pronta'"] if ready_only else []
+        params = []
+        if group is not None:
+            filters.append("fold(conversation_group)=?")
+            params.append(folded(" ".join(group.split())))
+        where = "WHERE " + " AND ".join(filters) if filters else ""
         with self.connect() as conn:
-            return [dict(r) for r in conn.execute(f"SELECT * FROM meeting {where} ORDER BY created DESC,rowid DESC LIMIT ? OFFSET ?", (limit, offset))]
+            return [dict(r) for r in conn.execute(
+                f"SELECT * FROM meeting {where} ORDER BY created DESC,rowid DESC LIMIT ? OFFSET ?",
+                (*params, limit, offset))]
+
+    def set_group(self, mid, name):
+        if not isinstance(name, str):
+            raise ValueError("Informe o nome do grupo.")
+        name = " ".join(name.split())
+        if name and (len(name) > 60 or not any(c.isalnum() for c in name)):
+            raise ValueError("Use um nome de até 60 caracteres com letras ou números.")
+        with self.connect(True) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            existing = conn.execute(
+                "SELECT conversation_group FROM meeting WHERE fold(conversation_group)=? LIMIT 1",
+                (folded(name),)).fetchone()
+            if existing:
+                name = existing[0]
+            if not conn.execute("UPDATE meeting SET conversation_group=? WHERE id=?", (name, mid)).rowcount:
+                raise ValueError("Reunião desconhecida.")
+        return name
 
     def assign(self, mid, seq, name):
         name = name.strip()

@@ -391,6 +391,31 @@
     input.select();
   }
 
+  function group() {
+    const meeting=ui().getMeeting()?.meeting;
+    if (!meeting) return;
+    const s=modal("Grupo da reunião");
+    if (!s) return;
+    const input=el("input","entry");
+    input.maxLength=60;
+    input.placeholder="Ex.: Leads, Devs ou Marketing";
+    input.value=meeting.conversation_group||"";
+    const existing=el("datalist");
+    existing.id=id();
+    for (const name of ui().groups()) existing.append(new Option(name,name));
+    input.setAttribute("list",existing.id);
+    s.add(field("Escolha ou crie um grupo",input),existing);
+    async function save(name) {
+      const saved=await ui().rpc("setGroup",{id:meeting.id,name});
+      await s.done(meeting.id,saved ? "Grupo atualizado." : "Reunião sem grupo.");
+    }
+    if (meeting.conversation_group) s.footer.append(button("Remover grupo","quiet",()=>s.act(()=>save(""))));
+    s.cancel();
+    s.save("Salvar",()=>save(input.value.trim()));
+    input.focus();
+    input.select();
+  }
+
   async function mcp() {
     const s = modal("Conectar IA via MCP","mcp");
     if (!s) return;
@@ -416,5 +441,5 @@
     copy.focus();
   }
 
-  window.VozesDialogs = {setup, review, name, mcp};
+  window.VozesDialogs = {setup, review, name, group, mcp};
 })();

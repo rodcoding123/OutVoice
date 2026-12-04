@@ -20,7 +20,7 @@ Open **Conexão MCP** in the OutVoice sidebar. Copy the generated configuration 
 
 | Tool | What it does |
 | --- | --- |
-| `listar_reunioes` | List processed meetings with IDs, dates and durations. |
+| `listar_reunioes` | List processed meetings with IDs, dates, durations and conversation groups. Pass `grupo` to filter by group name or an empty string to list ungrouped meetings. |
 | `buscar_falas` | Search by words or speaker, across the library or within a meeting. |
 | `ler_transcricao` | Page through timestamped turns, speaker labels, confidence flags and available recognition alternatives. |
 | `ler_ata` | Retrieve notes, quotes, source times, deadlines and items awaiting review. |

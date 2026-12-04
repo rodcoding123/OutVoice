@@ -124,6 +124,10 @@ class App:
         self.sidebar.pack(side="left",fill="y")
         self.sidebar.pack_propagate(False)
         ttk.Label(self.sidebar,text="Biblioteca",font=(self.font,13,"bold")).pack(anchor="w",pady=(0,15))
+        self.group_choices = [None, ""]
+        self.group_filter = ttk.Combobox(self.sidebar, state="readonly")
+        self.group_filter.pack(fill="x", pady=(0, 8))
+        self.group_filter.bind("<<ComboboxSelected>>", lambda _: self.show_shelf())
         self.shelf=MeetingShelf(self.sidebar,self.font,self.mono,self.select_meeting)
         self.shelf.pack(fill="both",expand=True)
         button(self.sidebar,"Conectar IA via MCP",self.connection).pack(anchor="w",pady=(12,0))
@@ -137,14 +141,37 @@ class App:
     def reload(self, select=None):
         self.items = self.library.meetings(limit=-1)
         self.current = select or self.current or (self.items[0]["id"] if self.items else None)
-        self.shelf.show(self.items,self.current)
+        index = self.group_filter.current()
+        group = self.group_choices[index] if index >= 0 else None
+        names = sorted({m["conversation_group"] for m in self.items if m["conversation_group"]}, key=str.casefold)
+        self.group_choices = [None, "", *names]
+        self.group_filter.configure(values=["Todos os grupos", "Sem grupo", *names])
+        self.group_filter.current(self.group_choices.index(group) if group in self.group_choices else 0)
+        self.show_shelf()
         self.render()
+
+    def show_shelf(self):
+        group = self.group_choices[self.group_filter.current()]
+        visible = self.items if group is None else [m for m in self.items if m["conversation_group"] == group]
+        self.shelf.show(visible, self.current)
 
     def select_meeting(self, mid):
         self.only_pending = False
         self.current = mid
-        self.shelf.show(self.items,mid)
+        self.show_shelf()
         self.render()
+
+    def edit_group(self, meeting):
+        name = simpledialog.askstring("Grupo da reunião", "Nome do grupo. Deixe em branco para remover.",
+                                      initialvalue=meeting["conversation_group"], parent=self.root)
+        if name is None:
+            return
+        try:
+            self.library.set_group(meeting["id"], name)
+        except ValueError as exc:
+            messagebox.showerror("Grupo da reunião", str(exc), parent=self.root)
+            return
+        self.reload(meeting["id"])
 
     def render(self):
         for child in self.body.winfo_children():
@@ -175,6 +202,8 @@ class App:
         language=next((name for name,code in LANGS.items() if code==m["lang"]),m["lang"])
         ttk.Label(self.body,text=f"{date}    /    {language}    /    {STATES.get(m['state'],m['state'])}",
                   style="Mono.TLabel").pack(anchor="w",pady=(0,14))
+        button(self.body, m["conversation_group"] or "Adicionar a grupo",
+               lambda: self.edit_group(m)).pack(anchor="w", pady=(0, 10))
         if m["capture_warning"]:
             ttk.Label(self.body, text="Aviso da gravação · " + m["capture_warning"], wraplength=560).pack(anchor="w", pady=(0, 8))
         if m["state"] != "pronta":

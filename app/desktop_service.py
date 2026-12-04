@@ -243,6 +243,9 @@ class DesktopService:
         self.library.rename(id,key,name)
         return True
 
+    def setGroup(self, id, name):
+        return self.library.set_group(id, name)
+
     def mcp(self):
         server = {"command":str(PYTHON),"args":["-s","-X","utf8",str(ROOT/"app/mcp_server.py")]}
         if self.library.directory.resolve() != (ROOT/"dados").resolve():
@@ -268,7 +271,7 @@ class DesktopService:
 
     def dispatch(self, method, params):
         if method not in ("list","meeting","status","setup","start","stop","retry","review","dismiss","restore",
-                          "assign","rename","mcp","shutdown"):
+                          "assign","rename","setGroup","mcp","shutdown"):
             raise ValueError("Operação desconhecida.")
         if not isinstance(params,dict):
             raise ValueError("Parâmetros inválidos.")

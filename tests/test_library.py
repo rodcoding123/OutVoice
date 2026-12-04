@@ -39,6 +39,24 @@ class LibraryTests(unittest.TestCase):
             [(mid, 2, "Second café example.")],
         )
 
+    def test_groups_migrate_old_meetings_and_filter_before_pagination(self):
+        first = self.library.create("First call", "en", "pronta")
+        with self.library.connect(True) as db:
+            db.execute("ALTER TABLE meeting DROP COLUMN conversation_group")
+        self.library.initialize()
+        second = self.library.create("Second call", "en", "pronta")
+        other = self.library.create("Other call", "en", "pronta")
+        self.assertEqual(self.library.meeting(first)["conversation_group"], "")
+        self.assertEqual(self.library.set_group(first, " Leads  técnicos "), "Leads técnicos")
+        self.assertEqual(self.library.set_group(second, "leads tecnicos"), "Leads técnicos")
+        self.library.set_group(other, "Marketing")
+        reopened = Library(self.directory)
+        self.assertEqual([m["id"] for m in reopened.meetings(0, 1, True, "LEADS TECNICOS")], [second])
+        self.assertEqual([m["id"] for m in reopened.meetings(1, 1, True, "leads técnicos")], [first])
+        reopened.set_group(first, "")
+        self.assertEqual([m["id"] for m in reopened.meetings(group="")], [first])
+        self.assertEqual(reopened.meeting(first)["title"], "First call")
+
     def test_action_note_uses_reviewed_quote_deadline_and_confirmed_owner(self):
         mid = self.library.create("Schedule", "en", "processando")
         self.library.save(mid, [

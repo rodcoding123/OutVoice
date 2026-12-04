@@ -24,6 +24,8 @@ cd OutVoice
 2. Na aba **Vozes**, ouça amostras para confirmar quem falou. Em **Transcrição**, clique em **A revisar** para conferir as palavras incertas e corrigir o texto a partir do áudio.
 3. Em **Notas**, clique em **Ver fala de origem** para conferir a decisão, o compromisso ou o prazo no contexto da conversa.
 
+Clique em **Adicionar a grupo** abaixo do título de uma reunião para criar ou escolher um grupo, como Leads, Devs ou Marketing. Use **Todos os grupos** na biblioteca para filtrar as reuniões. O Codex também pode consultar os grupos via MCP.
+
 **Teste sem fazer uma chamada.** Execute `.\examples\make-demo.ps1` para gerar uma conversa curta com as vozes instaladas no Windows. Importe `examples/outvoice-demo.wav`, selecione inglês e procure em **Notas** o compromisso de sexta-feira.
 
 ## Consultar pelo Codex

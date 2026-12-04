@@ -36,7 +36,7 @@ def ready(mid):
     meeting = library.meeting(mid)
     if meeting["state"] != "pronta":
         raise ValueError("A reunião ainda não foi processada.")
-    info = {k: meeting[k] for k in ("id", "title", "created", "duration", "capture_warning")}
+    info = {k: meeting[k] for k in ("id", "title", "created", "duration", "capture_warning", "conversation_group")}
     context = library.call_context(mid)
     if context.get("terms") or context.get("client"):
         info["briefing"] = {k:v for k,v in context.items() if k in ("client","project","terms","vocabulary","learned_spellings")}
@@ -44,10 +44,11 @@ def ready(mid):
 
 
 @server.tool(annotations=Read)
-def listar_reunioes(offset: Offset = 0, limite: Limit = 30) -> dict:
-    """Lista reuniões processadas, da mais recente à mais antiga. Use o id nas demais consultas."""
-    rows = library.meetings(offset, limite + 1, ready_only=True)
-    return page([{k: r[k] for k in ("id", "title", "created", "duration")} for r in rows], offset, limite)
+def listar_reunioes(offset: Offset = 0, limite: Limit = 30, grupo: str | None = None) -> dict:
+    """Lista reuniões processadas. Informe grupo para filtrar ou uma string vazia para reuniões sem grupo."""
+    rows = library.meetings(offset, limite + 1, ready_only=True, group=grupo)
+    return page([{k: r[k] for k in ("id", "title", "created", "duration", "conversation_group")} for r in rows],
+                offset, limite)
 
 
 @server.tool(annotations=Read)
