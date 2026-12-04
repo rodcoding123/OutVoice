@@ -16,3 +16,6 @@ html[data-theme=light]{color-scheme:light;--bg:#fff;--panel:#f7f7f7;--surface:#f
 #groupFilter{width:100%;min-height:31px;margin:0 0 9px;padding:4px 8px;border:1px solid var(--soft-line);border-radius:7px;background:var(--panel);color:var(--muted);font-size:12px;cursor:pointer}
 .meeting-group{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 8px;border:1px solid var(--soft-line);border-radius:7px;color:var(--muted);overflow-wrap:anywhere;text-align:left}
 .meeting-group svg{flex:none}
+.summary-tools{padding:12px 0 9px;align-items:center}
+.summary-tools .info-state{padding:0;margin:0}
+.summary-quote{margin:9px 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}

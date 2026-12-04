@@ -6,6 +6,7 @@
   const channels = {microfone:"Microfone", chamada:"Chamada", arquivo:"Arquivo"};
   const languages = {en:"Inglês", pt:"Português", es:"Espanhol", auto:"Automático"};
   const icons = {
+    settings:"M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4",
     panel:"M3 5h18v14H3z M9 5v14", compose:"M14 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8 M18 3l3 3-9 9-4 1 1-4z",
     search:"M17 17l4 4 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0", import:"M12 3v12 M7 10l5 5 5-5 M4 15v5h16v-5",
     plug:"M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0z M12 16v5", library:"M3 6h6l2 2h10v11H3z",
@@ -35,7 +36,7 @@
   }
   document.querySelectorAll("[data-icon]").forEach(n => n.append(icon(n.dataset.icon)));
   const state = {meetings:[], id:null, data:null, active:null, stage:null, status:{}, tab:"transcript",
-    groupFilter:"all",
+    groupFilter:"all", modelConfig:null,
     pending:false, query:"", find:false, track:"", clipEnd:null, voiceRows:new Map()};
   function safeRead(key) { try { return localStorage.getItem(key); } catch { return null; } }
   function safeWrite(key,value) { try { localStorage.setItem(key,value); } catch {} }
@@ -165,7 +166,7 @@
     meta.append(group);
     if(m.state!=="pronta"){renderStage(); return;}
     const tabsbar=el("div","tabsbar"),tabs=el("nav","tabs"); tabs.setAttribute("aria-label","Seções da reunião");
-    for(const [key,label,glyph] of [["transcript","Transcrição","transcript"],["voices","Vozes","users"],["notes","Notas","notes"]]){
+    for(const [key,label,glyph] of [["transcript","Transcrição","transcript"],["voices","Vozes","users"],["notes","Notas","notes"],["summary","Resumo","notes"]]){
       const b=button(label,glyph,()=>setTab(key),"tab"+(state.tab===key?" active":""));
       b.setAttribute("aria-pressed",String(state.tab===key)); tabs.append(b);
     }
@@ -178,6 +179,7 @@
     head.append(tabsbar);
     if(state.tab==="voices") return renderVoices();
     if(state.tab==="notes") return renderNotes();
+    if(state.tab==="summary") return renderSummary();
     if(state.find) addFind();
     renderTranscript();
   }
@@ -284,6 +286,58 @@
     if(!state.data.notes.length)out.append(info("Nenhuma nota extraída desta reunião."));
     $("view").replaceChildren(out);
   }
+  function setModelStatus(config){
+    state.modelConfig=config;
+    if(state.tab==="summary"&&state.data?.meeting.state==="pronta") renderSummary();
+  }
+
+  function renderSummary(){
+    const result=state.data.summary || {state:"none",rows:[]};
+    const overall=state.status.summaryJob;
+    const job=overall?.id===state.id?overall:null;
+    const busy=overall?.state==="running";
+    const available=state.modelConfig?.summaryEnabled && state.modelConfig?.summary?.installed;
+    const tools=el("div","actions summary-tools");
+    if(job?.state==="running") {
+      const status=el("p","info-state",job.current?
+        "Analisando bloco "+job.current+" de "+job.total+"…":"Carregando o Liquid na CPU…");
+      status.setAttribute("role","status");
+      tools.append(status,button("Cancelar",null,async()=>{await rpc("cancelSummary",{id:state.id});}));
+    } else if(available) {
+      const generate=button(result.state==="ready"?"Refazer resumo":"Gerar resumo","notes",async()=>{
+        state.status.summaryJob=await rpc("startSummary",{id:state.id});
+        if(state.tab==="summary") renderSummary();
+      },"primary");
+      generate.disabled=!!state.active||busy;
+      tools.append(generate);
+    } else {
+      tools.append(button("Configurar resumo local","settings",()=>window.VozesDialogs.models()));
+    }
+    const out=document.createDocumentFragment();
+    out.append(tools);
+    if(job?.state==="error") {
+      const warning=info(job.message);
+      warning.setAttribute("role","alert");
+      out.append(warning);
+    }
+    if(result.state==="stale") out.append(info("A transcrição mudou. Gere o resumo novamente."));
+    else if(!result.rows.length&&job?.state!=="running") out.append(info(
+      result.state==="ready"?"Nenhum trecho foi selecionado.":"O Liquid seleciona falas da transcrição para você conferir na origem."));
+    for(const row of result.rows) {
+      const item=el("article","note-item"), head=el("div","note-head");
+      head.append(icon("notes"),el("strong","",row.speaker),
+        el("small","",channels[row.track]||row.track),
+        button(clock(row.start),null,()=>playClip(row.track,row.start,row.end),"stamp"));
+      const quote=el("blockquote","summary-quote",row.text);
+      const actions=el("div","actions");
+      actions.append(button("Ver fala de origem","transcript",()=>jumpTo(row.seq),"secondary"));
+      if(row.review_reason) actions.append(el("span","note-detail","Texto a conferir"));
+      item.append(head,quote,actions);
+      out.append(item);
+    }
+    $("view").replaceChildren(out);
+  }
+
   function renderStage(){
     const d=state.data, m=d.meeting, live=m.id===state.active,stateName=live?state.stage:m.state;
     const box=el("section","stage"), names={gravando:"Gravando",processando:"Processando reunião",erro:"Falha ao processar",salva:"Áudio salvo",interrompida:"Gravação interrompida",importando:"Importando arquivo"};
@@ -321,8 +375,13 @@
   async function poll(){
     if(polling||!bridge) return;polling=true;
     try{const current=await rpc("status"), changed=state.active!==current.active||state.stage!==current.stage;
+      const previous=state.status.summaryJob, job=current.summaryJob;
       state.status=current;
-      if(changed) await refresh(); else updateStage();
+      if(changed || (job?.id===state.id && job?.state==="done" && previous?.state==="running")) await refresh();
+      else {
+        updateStage();
+        if(state.tab==="summary"&&state.data?.meeting.state==="pronta"&&JSON.stringify(previous)!==JSON.stringify(job)) renderSummary();
+      }
     }catch{}finally{polling=false;}
   }
   function resetAudio(){audio.pause();audio.removeAttribute("src");audio.load();state.track="";state.clipEnd=null;}
@@ -471,12 +530,13 @@
   $("quick").onclick=palette;$("find").onclick=openFind;$("more").onclick=menu;
   $("new").onclick=run(newCapture);$("import").onclick=run(()=>window.VozesDialogs.setup(true));$("connection").onclick=run(()=>window.VozesDialogs.mcp());
   $("models").onclick=run(()=>window.VozesDialogs.models());
-  window.VozesUI={rpc,notify,getMeeting:()=>state.data,groups,refresh,playClip,unidentified};
+  window.VozesUI={rpc,notify,getMeeting:()=>state.data,groups,refresh,playClip,unidentified,setModelStatus};
   document.addEventListener("DOMContentLoaded",()=>{
     refresh().then(async()=>{
       try {
         const models=await rpc("models");
-        if(models && !models.ready) await window.VozesDialogs.models(models);
+        if(models) setModelStatus(models);
+        if(models && (!models.ready || models.summaryEnabled&&!models.summary?.installed)) await window.VozesDialogs.models(models);
       } catch(error) { notify(error.message || error); }
     }).catch(error=>{$("view").replaceChildren(info(error.message),button("Tentar novamente","restore",()=>refresh()));});
   },{once:true});

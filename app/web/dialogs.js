@@ -421,27 +421,45 @@
   async function models(initial) {
     if(active?.open) return;
     const current=initial || await ui().rpc("models");
-    const s=modal("Modelos de voz","model-setup");
+    const s=modal(initial ? "Preparar o OutVoice" : "Configurações","model-setup");
     if(!s) return;
     const disk=el("p","help"), cards=el("ul","model-list");
     const meter=el("progress","model-progress");
     meter.setAttribute("aria-label","Instalação dos modelos");
     const detail=el("p","help");
     detail.setAttribute("role","status");
-    s.add(el("p","help","Instale uma vez para transcrever e separar as vozes no computador."),disk,cards,meter,detail);
+    const liquid=check("Ativar resumo local com o Liquid",Boolean(current.summaryEnabled));
+    const optional=el("section","summary-option");
+    const optionalInfo=el("p","help");
+    optional.append(liquid.wrap,optionalInfo);
+    optional.hidden=!current.summary?.available;
+    s.add(el("p","help","Instale os modelos para transcrever e separar as vozes no computador."),
+      disk,optional,cards,meter,detail);
     const close=button("Fechar","quiet",()=>s.dialog.close());
     s.footer.append(close);
-    let poll;
+    let poll, latest=current;
     const bytes=n=>new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n>=1e9?n/1e9:n/1e6)+(n>=1e9?" GB":" MB");
     const commit=s.save("Instalar todos os modelos",async()=>{
-      render(await ui().rpc("installModels"));
+      const result=await ui().rpc("installModels",{includeSummary:liquid.input.checked});
+      render(result);
+      ui().setModelStatus(result);
       await update();
     });
     function render(status) {
-      const summary=[bytes(status.installedBytes)+" instalados ao concluir",bytes(status.free)+" livres"];
-      if(status.download) summary.unshift(bytes(status.download)+" para baixar");
-      if(status.required) summary.push(bytes(status.required)+" necessários durante a instalação");
+      latest=status;
+      const choice=liquid.input.checked, model=status.summary||{};
+      const required=choice ? model.withVoiceRequired : status.required;
+      const download=status.download+(choice?(model.download||0):0);
+      const installed=status.installedBytes+(choice?(model.bytes||0):0);
+      const needsModels=!status.ready||choice&&!model.installed;
+      const summary=[bytes(installed)+" instalados ao concluir",bytes(status.free)+" livres"];
+      if(download) summary.unshift(bytes(download)+" para baixar");
+      if(required) summary.push(bytes(required)+" necessários durante a instalação");
       disk.textContent=summary.join(" · ");
+      optionalInfo.textContent="LFM2.5 1.2B Instruct em 4 bits · "+bytes(model.bytes||0)
+        +" com o runtime · CPU só ao gerar um resumo."
+        +(model.installed?" Arquivos instalados.":(model.download?" Download adicional de "+bytes(model.download)+".":""));
+      liquid.input.disabled=status.running;
       cards.replaceChildren(...status.models.map(model=>{
         const row=el("li","model-card");
         const title=el("div","model-title");
@@ -456,12 +474,14 @@
         meter.value=status.progress.received;
       } else meter.removeAttribute("value");
       detail.textContent=status.running ? (status.detail || "Verificando os arquivos locais antes do download…") :
-        status.ready ? "Todos os modelos estão disponíveis." : status.failed ?
+        !needsModels ? "Os modelos selecionados estão disponíveis." : status.failed ?
           (status.detail || "A instalação parou. Tente novamente para aproveitar os arquivos já verificados.") :
-          status.required>status.free ? "Libere espaço para baixar e extrair os modelos." : "";
-      commit.hidden=status.ready || status.running;
-      commit.disabled=status.running || status.required>status.free;
-      close.textContent=status.ready?"Concluir":"Fechar";
+          required>status.free ? "Libere espaço para baixar e extrair os modelos." : "";
+      commit.textContent=needsModels ? (choice ? "Instalar modelos selecionados" : "Instalar todos os modelos") :
+        "Salvar configurações";
+      commit.hidden=status.running || !needsModels && choice===Boolean(status.summaryEnabled);
+      commit.disabled=status.running || required>status.free;
+      close.textContent=needsModels?"Fechar":"Concluir";
     }
     async function update() {
       if(!s.dialog.open) return;
@@ -469,10 +489,15 @@
         const status=await ui().rpc("models");
         if(!s.dialog.open) return;
         render(status);
+        ui().setModelStatus(status);
         if(status.running) poll=setTimeout(update,1100);
       } catch(error) { s.message(error.message,true); }
     }
     s.dialog.addEventListener("close",()=>clearTimeout(poll),{once:true});
+    liquid.input.addEventListener("change",()=>{
+      if(latest.running) liquid.input.checked=Boolean(latest.summaryEnabled);
+      render(latest);
+    });
     render(current);
     if(current.running) await update();
   }

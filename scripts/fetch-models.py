@@ -119,7 +119,7 @@ def run(args):
     count = 0
     problems = 0
     for asset in assets:
-        if "all" not in bundles and asset["bundle"] not in bundles:
+        if asset["bundle"] not in bundles and not ("all" in bundles and asset["bundle"] != "summary"):
             continue
         entries = asset.get("files", [asset])
         pending = []
@@ -159,8 +159,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dest", type=Path, default=SCRIPT_DIR.parent / "modelos",
                         help="installation directory (default: modelos/ in the checkout)")
-    parser.add_argument("--bundle", action="append", choices=["core", "english", "nemotron", "all"],
-                        help="select a bundle; repeat to combine (default: all)")
+    parser.add_argument("--bundle", action="append", choices=["core", "english", "nemotron", "summary", "all"],
+                        help="repeat to combine; 'all' installs the voice models, excluding optional 'summary'")
     parser.add_argument("--verify-only", action="store_true",
                         help="verify installed files offline without changing them")
     parser.add_argument("--progress", action="store_true", help="print download progress as JSON lines")

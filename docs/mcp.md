@@ -24,6 +24,7 @@ Open **Conexão MCP** in the OutVoice sidebar. Copy the generated configuration 
 | `buscar_falas` | Search by words or speaker, across the library or within a meeting. |
 | `ler_transcricao` | Page through timestamped turns, speaker labels, confidence flags and available recognition alternatives. |
 | `ler_ata` | Retrieve notes, quotes, source times, deadlines and items awaiting review. |
+| `ler_resumo` | Read the extractive summary already generated on the desktop, with literal quotes, speakers and timestamps. |
 | `consultar_preparo` | Read the pending meeting brief and its vocabulary. |
 | `preparar_proxima_reuniao` | Set a title, language, optional remote participant and terms for the next recording. |
 | `adicionar_vocabulario` | Add terms and pronunciation aliases. Shared entries can be scoped to a client and project. |

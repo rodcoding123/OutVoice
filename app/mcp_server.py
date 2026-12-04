@@ -75,6 +75,17 @@ def ler_ata(reuniao_id: str, offset: Offset = 0, limite: Limit = 60) -> dict:
 
 
 @server.tool(annotations=Read)
+def ler_resumo(reuniao_id: str, offset: Offset = 0, limite: Limit = 30) -> dict:
+    """Lê o resumo extrativo já gerado no aplicativo, com citações literais, horários e falantes."""
+    meeting = ready(reuniao_id)
+    result = library.summary(reuniao_id)
+    keys = ("seq", "start", "end", "speaker", "speaker_confirmed", "text", "track", "review_reason")
+    rows = [{k: row[k] for k in keys} for row in result["rows"][offset:offset + limite + 1]]
+    states = {"none": "ainda não gerado", "stale": "transcrição atualizada", "ready": "disponível"}
+    return {"reuniao": meeting, "estado": states[result["state"]], **page(rows, offset, limite)}
+
+
+@server.tool(annotations=Read)
 def consultar_preparo() -> dict:
     """Lê título, idioma, participante remoto e vocabulário selecionados para a próxima gravação."""
     return {"preparo": library.next_call() or None}

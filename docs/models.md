@@ -1,6 +1,6 @@
 # Models and native speech runtime
 
-On Windows, open **Modelos de voz** or use the first-launch setup to see each model, its disk footprint, the remaining download, and the free space needed during installation. **Instalar todos os modelos** runs the same verified installer shown below.
+On Windows, open **Configurações** or use the first-launch setup to see each model, its disk footprint, the remaining download, and the free space needed during installation. The desktop action runs the same verified installer shown below.
 
 Run these commands from the checkout after following the [Windows build guide](build.md). The downloader also works with a standalone Python 3.11 interpreter. The installer fetches the speech assets directly from their publishers and saves them in `modelos/`. Plan for a 2.27 GB download and about 3 GB of free space for a fresh install, including temporary archives. After setup, transcription and speaker processing run locally.
 
@@ -16,6 +16,10 @@ Run these commands from the checkout after following the [Windows build guide](b
 | `nemotron` | The preferred speaker-turn and overlapping-speech detector, with its Windows x64 CPU runner | 116 MB |
 
 The default installs all three. Install `core` for transcription with fallback speaker separation. Add `english` for meetings in English, including automatically detected English. The English review path loads Parakeet when it selects passages for review. Add `nemotron` to use the preferred speaker detector. Without that bundle the app can use the core speaker models. The Silero voice activity detector comes with the faster-whisper Python package. The `whisper-base/` folder found in older portable installations is a legacy asset. The current pipeline loads `whisper-turbo/`.
+
+The optional **Resumo local** setting starts off. The `summary` bundle downloads approximately 757 MB and uses about 781 MB on disk, including the CPU runtime. It pins [Liquid LFM2.5 1.2B Instruct Q4_K_M](https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/tree/8ed288026e23958ad9dfa92d53ed773a8eee7125) and [llama.cpp b12992 for Windows x64 CPU](https://github.com/ggml-org/llama.cpp/releases/tag/b12992). The downloader saves the Liquid, llama.cpp and OpenMP license notices alongside the files. Select **Ativar resumo local com o Liquid** during setup or in **Configurações**.
+
+In **Resumo → Gerar resumo**, the CPU model selects short transcript passages. OutVoice copies their text, speaker label and timestamp from the meeting library. The model process ends when the job finishes or is cancelled. The `ler_resumo` MCP tool reads saved excerpts.
 
 ```powershell
 .\.venv\Scripts\python.exe .\scripts\fetch-models.py --bundle core --bundle english

@@ -16,6 +16,7 @@ from tkinter.scrolledtext import ScrolledText
 from store import Library, ROOT, clock
 from paths import PYTHON
 from model_setup import ModelSetup
+from excerpts import SummaryJob
 
 from studio import BG as PAPER, PANEL, TEXT as INK, MUTED, EDGE, CYAN, AMBER, theme, symbol, TrackMap, MeetingShelf
 STATES = {"pronta": "Pronta", "gravando": "Gravando", "processando": "Processando",
@@ -102,6 +103,7 @@ class App:
         self.root, self.library = root, library
         self.current = self.active = self.recorder = self.worker = None
         self.model_setup = ModelSetup()
+        self.summary_job = SummaryJob(library, self.model_setup.root)
         self.items, self.data, self.voice_rows = [], {}, {}
         self.play_lock = threading.Lock()
         root.title("OutVoice · Reuniões")
@@ -133,12 +135,13 @@ class App:
         self.shelf=MeetingShelf(self.sidebar,self.font,self.mono,self.select_meeting)
         self.shelf.pack(fill="both",expand=True)
         button(self.sidebar,"Conectar IA via MCP",self.connection).pack(anchor="w",pady=(12,0))
-        button(self.sidebar,"Modelos de voz",self.show_models).pack(anchor="w",pady=(6,0))
+        button(self.sidebar,"Configurações",self.show_models).pack(anchor="w",pady=(6,0))
         tk.Frame(content,width=1,bg=EDGE).pack(side="left",fill="y")
         self.body=ttk.Frame(content,padding=(24,19,24,12))
         self.body.pack(side="left",fill="both",expand=True)
         self.reload()
-        if not self.model_setup.status()["ready"]:
+        model_state = self.model_setup.status()
+        if not model_state["ready"] or library.summary_enabled() and not model_state["summary"]["installed"]:
             root.after_idle(self.show_models)
         root.protocol("WM_DELETE_WINDOW",self.close)
         root.after(700,self.poll)
@@ -239,8 +242,8 @@ class App:
         self.map.pack(fill="x",pady=(0,13))
         tabs = self.tabs = ttk.Notebook(self.body)
         tabs.pack(fill="both", expand=True)
-        trans, voices, notes = [ttk.Frame(tabs, padding=(3, 12, 3, 0)) for _ in range(3)]
-        for pane, title in ((trans, "Transcrição"), (voices, "Vozes"), (notes, "Ata")):
+        trans, voices, notes, summary = [ttk.Frame(tabs, padding=(3, 12, 3, 0)) for _ in range(4)]
+        for pane, title in ((trans, "Transcrição"), (voices, "Vozes"), (notes, "Ata"), (summary, "Resumo")):
             tabs.add(pane, text=title)
         self.evidence = tk.StringVar(value="")
         self.speech_tree = evidence_table(trans, ("when", "who", "text"), ("Horário", "Voz", "Fala"), (75, 120, 335))
@@ -318,6 +321,56 @@ class App:
         button(notes, "Abrir fala de origem", self.open_note).pack(anchor="w", pady=(8, 0))
         if self.note_rows:
             self.note_tree.selection_set(next(iter(self.note_rows)))
+        self.summary_pane(summary, self.current)
+
+    def summary_pane(self, pane, mid):
+        header = ttk.Frame(pane)
+        header.pack(fill="x")
+        status = ttk.Label(header, wraplength=500)
+        status.pack(side="left", padx=(0, 8))
+        tree = evidence_table(pane, ("when","who","quote"), ("Horário","Falante","Citação"), (75, 145, 375))
+        def source():
+            key = self.selected(tree)
+            if key and int(key) in self.data:
+                self.play(self.data[int(key)], exact=True)
+        tree.bind("<Double-1>", lambda _: source())
+        button(pane, "Ouvir citação", source).pack(anchor="w", pady=(8, 0))
+        def start():
+            if self.active or self.model_setup.status()["running"]:
+                messagebox.showinfo("Resumo", "Aguarde o processamento ou instalação em andamento.", parent=self.root)
+                return
+            if not self.library.summary_enabled() or not self.model_setup.status()["summary"]["installed"]:
+                self.show_models()
+                return
+            self.summary_job.start(mid)
+            update()
+        create = button(header,"Gerar resumo",start,True)
+        create.pack(side="right", pady=(0, 6))
+        cancel = button(header,"Cancelar",self.summary_job.stop)
+        def update():
+            if not pane.winfo_exists():
+                return
+            job = self.summary_job.status()
+            if self.summary_job.running():
+                create.configure(state="disabled")
+                if job["id"] == mid:
+                    status.configure(text=f"Analisando bloco {job.get('current', 0)} de {job.get('total', 0)}…")
+                    cancel.pack(side="right", padx=6)
+                pane.after(700, update)
+                return
+            cancel.pack_forget()
+            create.configure(state="normal")
+            result = self.library.summary(mid)
+            tree.delete(*tree.get_children())
+            for row in result["rows"]:
+                tree.insert("", "end", iid=str(row["seq"]), values=(clock(row["start"]),row["speaker"],row["text"]))
+            message = {"none":"Gere citações da transcrição com o Liquid.",
+                       "stale":"A transcrição mudou. Gere o resumo novamente.",
+                       "ready":"Citações da transcrição." if result["rows"] else "Nenhum trecho selecionado."}[result["state"]]
+            if job and job["id"] == mid and job["state"] == "error":
+                message = job["message"]
+            status.configure(text=message)
+        update()
 
     def fill_speech(self):
         selection=self.selected(self.speech_tree)
@@ -533,6 +586,12 @@ class App:
     def setup_dialog(self, source=None):
         if self.active:
             return
+        if self.summary_job.running():
+            messagebox.showinfo("Resumo", "Aguarde o resumo local ou cancele na aba Resumo.", parent=self.root)
+            return
+        if not self.model_setup.status()["coreReady"]:
+            self.show_models()
+            return
         if self.play_lock.locked():
             messagebox.showinfo("Reprodução", "Aguarde o fim da amostra de voz.")
             return
@@ -691,11 +750,15 @@ class App:
 
     def show_models(self):
         window = tk.Toplevel(self.root)
-        window.title("Modelos de voz")
+        window.title("Configurações")
         window.transient(self.root)
         panel = ttk.Frame(window, padding=18)
         panel.pack(fill="both", expand=True)
         ttk.Label(panel, text="Modelos de voz", style="Title.TLabel").pack(anchor="w")
+        enabled = tk.BooleanVar(window, value=self.library.summary_enabled())
+        option = ttk.Checkbutton(panel, text="Ativar resumo local com o Liquid · CPU sob demanda",
+                                 variable=enabled, command=lambda: update())
+        option.pack(anchor="w", pady=(7, 1))
         summary = ttk.Label(panel, wraplength=460)
         summary.pack(anchor="w", pady=8)
         details = ttk.Label(panel, wraplength=460, justify="left")
@@ -704,7 +767,10 @@ class App:
         status_line.pack(anchor="w", pady=8)
         def install():
             try:
-                self.model_setup.start()
+                if self.active or self.summary_job.running():
+                    raise ValueError("Aguarde o processamento em andamento.")
+                self.library.set_summary_enabled(enabled.get())
+                self.model_setup.start(include_summary=enabled.get())
             except (OSError, ValueError) as exc:
                 messagebox.showerror("Modelos de voz", str(exc), parent=window)
             else:
@@ -715,21 +781,28 @@ class App:
             if not window.winfo_exists():
                 return
             status = self.model_setup.status()
+            extras = status["summary"]
+            download = status["download"] + (extras["download"] if enabled.get() else 0)
+            occupied = status["installedBytes"] + (extras["bytes"] if enabled.get() else 0)
+            needed = extras["withVoiceRequired"] if enabled.get() else status["required"]
             summary.configure(text=(
-                f"{status['download']/1e9:.2f} GB para baixar · {status['installedBytes']/1e9:.2f} GB instalados ao concluir\n"
-                f"{status['required']/1e9:.2f} GB necessários durante a instalação · {status['free']/1e9:.2f} GB livres"
+                f"{download/1e9:.2f} GB para baixar · {occupied/1e9:.2f} GB instalados ao concluir\n"
+                f"{needed/1e9:.2f} GB necessários durante a instalação · {status['free']/1e9:.2f} GB livres"
             ).replace(".", ","))
+            option.configure(state="disabled" if status["running"] else "normal")
             lines = []
             for model in status["models"]:
                 size = f"{model['bytes']/1e6:.1f}".replace(".", ",")
                 lines.append(f"{model['name']} · {size} MB\n{model['config']}")
             details.configure(text="\n\n".join(lines))
             progress = status["progress"]
-            message = "Todos os modelos estão disponíveis." if status["ready"] else status["detail"]
+            ready = status["ready"] and (not enabled.get() or extras["installed"])
+            message = "Os modelos selecionados estão disponíveis." if ready else status["detail"]
             if status["running"] and progress:
                 message += f" · {progress['received']/progress['total']:.0%}"
             status_line.configure(text=message)
-            commit.configure(state="disabled" if status["ready"] or status["running"] else "normal")
+            commit.configure(text="Salvar configurações" if ready else "Instalar modelos selecionados",
+                             state="disabled" if status["running"] or needed>status["free"] else "normal")
             if status["running"]:
                 window.after(900, update)
         update()
@@ -765,6 +838,10 @@ class App:
         copy_button.pack(side="right")
 
     def close(self):
+        if self.summary_job.running():
+            if not messagebox.askyesno("Resumo", "Cancelar o resumo local e fechar o OutVoice?"):
+                return
+            self.summary_job.stop(wait=True)
         if self.recorder:
             if not messagebox.askyesno("Gravando", "Encerrar agora e salvar o áudio para processar depois?"):
                 return

@@ -1,4 +1,5 @@
 import os
+import hashlib
 import json
 import re
 import sqlite3
@@ -129,6 +130,11 @@ class Library:
                     start REAL NOT NULL, end REAL NOT NULL, track TEXT NOT NULL, text TEXT NOT NULL,
                     PRIMARY KEY(meeting,seq),
                     FOREIGN KEY(meeting,key) REFERENCES speaker(meeting,key));
+                CREATE TABLE IF NOT EXISTS library_setting (
+                    name TEXT PRIMARY KEY, value TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS meeting_summary (
+                    meeting TEXT PRIMARY KEY REFERENCES meeting(id) ON DELETE CASCADE,
+                    source_hash TEXT NOT NULL, selection TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS note (
                     meeting TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
                     owner_is_speaker INTEGER NOT NULL, deadline TEXT NOT NULL,
@@ -594,7 +600,11 @@ class Library:
 
     def rows(self, mid, offset=0, limit=200):
         with self.connect() as conn:
-            return [dict(r) for r in conn.execute("""SELECT u.seq,u.start,u.end,u.key,s.name AS speaker,u.text,u.track,
+            return self._rows(conn, mid, offset, limit)
+
+    @staticmethod
+    def _rows(conn, mid, offset=0, limit=-1):
+        return [dict(r) for r in conn.execute("""SELECT u.seq,u.start,u.end,u.key,s.name AS speaker,u.text,u.track,
                 v.reason AS review_reason,coalesce(v.alternative,e.selected_alt) AS alternative,
                 coalesce(e.raw_text,u.text) AS raw_text,e.contextual,e.independent,e.risk,
                 coalesce(e.verified,0) AS verified, coalesce(e.overlap,0) AS overlap,
@@ -609,6 +619,49 @@ class Library:
                 WHERE u.meeting=? AND NOT EXISTS (SELECT 1 FROM dismissed_review d
                     WHERE d.meeting=u.meeting AND d.seq=u.seq)
                 ORDER BY u.seq LIMIT ? OFFSET ?""", (mid, limit, offset))]
+
+    def summary_enabled(self):
+        with self.connect() as conn:
+            row = conn.execute("SELECT value FROM library_setting WHERE name='liquid_summary'").fetchone()
+        return row is not None and row[0] == "1"
+
+    def set_summary_enabled(self, enabled):
+        with self.connect(True) as conn:
+            conn.execute("""INSERT INTO library_setting VALUES('liquid_summary', ?)
+                         ON CONFLICT(name) DO UPDATE SET value=excluded.value""", ("1" if enabled else "0",))
+
+    @staticmethod
+    def _summary_source(rows):
+        # Updated speaker names can be resolved live. Text, assignment and clock
+        # changes make the previous selection stale.
+        keys = ("seq", "track", "start", "end", "key", "text")
+        source = [[row[key] for key in keys] for row in rows]
+        return hashlib.sha256(json.dumps(source, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+    def save_summary(self, mid, rows, ids):
+        fingerprint = self._summary_source(rows)
+        valid = {r["seq"] for r in rows if r["text"] and r["text"] != "[Fala a conferir]"}
+        selection = sorted(valid.intersection(ids))
+        with self.connect(True) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if self._summary_source(self._rows(conn, mid)) != fingerprint:
+                raise ValueError("A transcrição mudou. Gere o resumo novamente para usar as falas atualizadas.")
+            conn.execute("""INSERT INTO meeting_summary VALUES(?,?,?)
+                         ON CONFLICT(meeting) DO UPDATE SET source_hash=excluded.source_hash,
+                         selection=excluded.selection""", (mid, fingerprint, json.dumps(selection)))
+
+    def summary(self, mid, rows=None):
+        with self.connect() as conn:
+            conn.execute("BEGIN")
+            saved = conn.execute("SELECT source_hash,selection FROM meeting_summary WHERE meeting=?", (mid,)).fetchone()
+            if saved is None:
+                return {"state": "none", "rows": []}
+            if rows is None:
+                rows = self._rows(conn, mid)
+        if self._summary_source(rows) != saved["source_hash"]:
+            return {"state": "stale", "rows": []}
+        selected = set(json.loads(saved["selection"]))
+        return {"state": "ready", "rows": [row for row in rows if row["seq"] in selected]}
 
     def samples(self, mid):
         with self.connect() as conn:

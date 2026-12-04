@@ -12,6 +12,7 @@ import wave
 from store import Library, ROOT
 from paths import PYTHON
 from model_setup import ModelSetup
+from excerpts import SummaryJob
 
 
 TRACKS = ("microfone", "chamada", "arquivo")
@@ -55,6 +56,7 @@ class DesktopService:
         self.guard = threading.RLock()
         self.finished = threading.Event()
         self.model_setup = ModelSetup()
+        self.summary_job = SummaryJob(self.library, self.model_setup.root)
         self.library.recover()
         # A worker can finish normally even when the previous host window disappeared.
         self.active = next((m["id"] for m in self.library.meetings(limit=-1) if m["state"]=="processando"),None)
@@ -98,7 +100,8 @@ class DesktopService:
         rows = self.library.rows(id, limit=-1)
         return {"meeting":meeting, "rows":rows, "notes":self.library.notes(id,limit=-1,include_pending=True),
                 "samples":voice_samples(self.library,id,rows), "tracks":track_data(self.library.folder(id),rows),
-                "canRestore":bool(self.library.last_dismissed(id)), "context":self.library.call_context(id)}
+                "canRestore":bool(self.library.last_dismissed(id)), "context":self.library.call_context(id),
+                "summary":self.library.summary(id, rows)}
 
     def status(self):
         levels = {"microfone":-100., "chamada":-100.}
@@ -111,7 +114,8 @@ class DesktopService:
             for name,track in zip(levels,self.recorder.tracks):
                 db = track.meter_db - 25*max(0.,time.monotonic()-track.meter_time)
                 levels[name] = round(min(0.,max(-100.,float(db))),1)
-        return {"active":self.active, "stage":self.stage, "detail":detail, "elapsed":round(elapsed,2), "levels":levels}
+        return {"active":self.active, "stage":self.stage, "detail":detail, "elapsed":round(elapsed,2),
+                "levels":levels, "summaryJob":self.summary_job.status()}
 
     def setup(self, importing=False):
         if importing:
@@ -140,6 +144,8 @@ class DesktopService:
 
     def start(self, title, lang, source=None, mic=None, output=None, planId=None, previous=False,
               personal=True, group=False):
+        if self.summary_job.running():
+            raise ValueError("Aguarde o resumo local ou cancele na aba Resumo.")
         if self.active:
             raise ValueError(BUSY)
         if lang not in ("en","pt","es","auto"):
@@ -199,6 +205,8 @@ class DesktopService:
         return self.stop_capture()
 
     def retry(self, id, source=None):
+        if self.summary_job.running():
+            raise ValueError("Aguarde o resumo local ou cancele na aba Resumo.")
         if self.active:
             raise ValueError(BUSY)
         m = self.library.meeting(id)
@@ -249,12 +257,32 @@ class DesktopService:
         return self.library.set_group(id, name)
 
     def models(self):
-        return self.model_setup.status()
+        return {**self.model_setup.status(), "summaryEnabled":self.library.summary_enabled()}
 
-    def installModels(self):
-        if self.active:
+    def installModels(self, includeSummary=None):
+        if includeSummary is not None and type(includeSummary) is not bool:
+            raise ValueError("Preferência de resumo inválida.")
+        if self.active or self.summary_job.running():
             raise ValueError(BUSY)
-        return self.model_setup.start()
+        if includeSummary is not None:
+            self.library.set_summary_enabled(includeSummary)
+        self.model_setup.start(include_summary=self.library.summary_enabled())
+        return self.models()
+
+    def startSummary(self, id):
+        if self.active or self.model_setup.status()["running"]:
+            raise ValueError("Aguarde o processamento de áudio ou a instalação dos modelos.")
+        if self.library.meeting(id)["state"] != "pronta":
+            raise ValueError("Espere pela transcrição antes de gerar o resumo.")
+        if not self.library.summary_enabled() or not self.model_setup.status()["summary"]["installed"]:
+            raise ValueError("Ative e instale o resumo local em Configurações.")
+        return self.summary_job.start(id)
+
+    def cancelSummary(self, id):
+        state = self.summary_job.status()
+        if state and state["id"] == id:
+            self.summary_job.stop()
+        return self.summary_job.status()
 
     def mcp(self):
         server = {"command":str(PYTHON),"args":["-s","-X","utf8",str(ROOT/"app/mcp_server.py")]}
@@ -263,9 +291,12 @@ class DesktopService:
         return {"config":{"mcpServers":{"outvoice":server}}}
 
     def shutdown(self, confirm=False):
-        if not confirm and (self.recorder or self.worker):
-            message = ("Encerrar e salvar o áudio para processar depois?" if self.recorder else
-                       "Interromper o processamento? Você poderá retomá-lo na biblioteca.")
+        if not confirm and (self.recorder or self.worker or self.summary_job.running()):
+            if self.summary_job.running():
+                message = "Cancelar o resumo local e fechar o OutVoice?"
+            else:
+                message = ("Encerrar e salvar o áudio para processar depois?" if self.recorder else
+                           "Interromper o processamento? Você poderá retomá-lo na biblioteca.")
             return {"needsConfirmation":True,"message":message}
         if self.recorder:
             self.stop_capture(process=False)
@@ -277,11 +308,13 @@ class DesktopService:
                 self.library.status(self.active,"interrompida","O áudio foi preservado para retomar o processamento.")
             self.active = self.worker = None
         self.closing = True
+        self.summary_job.stop(wait=True)
         return True if confirm else {"needsConfirmation":False}
 
     def dispatch(self, method, params):
         if method not in ("list","meeting","status","setup","start","stop","retry","review","dismiss","restore",
-                          "assign","rename","setGroup","models","installModels","mcp","shutdown"):
+                          "assign","rename","setGroup","models","installModels","startSummary","cancelSummary",
+                          "mcp","shutdown"):
             raise ValueError("Operação desconhecida.")
         if not isinstance(params,dict):
             raise ValueError("Parâmetros inválidos.")
@@ -293,6 +326,7 @@ class DesktopService:
         self.finished.set()
         with self.guard:
             self.closing = True
+            self.summary_job.stop(wait=True)
             if self.recorder:
                 self.stop_capture("A janela se desconectou. O áudio disponível foi salvo.",process=False)
             # A worker owns its own processing lock and may finish after an unexpected host exit.

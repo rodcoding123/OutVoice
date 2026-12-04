@@ -349,5 +349,173 @@
         "sha256": "428a6cbcbbe419750b4b5021290dd367a3bd2d45d58ffe0e40ca85ef7e637fd9"
       }
     ]
+  },
+  {
+    "bundle": "summary",
+    "url": "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/8ed288026e23958ad9dfa92d53ed773a8eee7125/LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
+    "path": "liquid/LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
+    "bytes": 730895168,
+    "sha256": "b1b3de114215d9507409a662a501a631095a479a419584e8a2ded6304b19b4f5"
+  },
+  {
+    "bundle": "summary",
+    "url": "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/8ed288026e23958ad9dfa92d53ed773a8eee7125/LICENSE",
+    "path": "liquid/LICENSE-Liquid.txt",
+    "bytes": 10596,
+    "sha256": "5188f2b355da20647257a3156db5834c794e5fb5e6d8dc4d4cdbb3180e75b85b"
+  },
+  {
+    "bundle": "summary",
+    "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/b12992/LICENSE",
+    "path": "liquid/llama-cpu/LICENSE-llama.txt",
+    "bytes": 1078,
+    "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
+  },
+  {
+    "bundle": "summary",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12992/llama-b12992-bin-win-cpu-x64.zip",
+    "archive": "zip",
+    "bytes": 25599639,
+    "sha256": "e190171986f3e623706d8b0dd50f1c77941cab9bf6ce8d9706bdfeb7d66db454",
+    "files": [
+      {
+        "path": "liquid/llama-cpu/LICENSE-LLVM-OpenMP",
+        "member": "LICENSE-LLVM-OpenMP",
+        "bytes": 19741,
+        "sha256": "fdad1758a9e1f9d5a81e18879b3406772115edc92c24bfa36b70c654f325e8e4"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-base.dll",
+        "member": "ggml-base.dll",
+        "bytes": 856064,
+        "sha256": "d68a4a7fb07c558de36b6f1c381a16d8319fd6c76a744be70155263d7dab1dfd"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-alderlake.dll",
+        "member": "ggml-cpu-alderlake.dll",
+        "bytes": 1510912,
+        "sha256": "09481a1c5daa818c282392000d39a966199db607839ee20d1994f6e4f28b1143"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-cannonlake.dll",
+        "member": "ggml-cpu-cannonlake.dll",
+        "bytes": 1746432,
+        "sha256": "d5ff04436461893a72bedc425aa09cc089cf08da39968d398cdadfb0aea21a50"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-cascadelake.dll",
+        "member": "ggml-cpu-cascadelake.dll",
+        "bytes": 1715712,
+        "sha256": "d39ebd7bb13f09332245d95013228a2f370a735968e49e07a1021bae7697fe90"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-cooperlake.dll",
+        "member": "ggml-cpu-cooperlake.dll",
+        "bytes": 1725440,
+        "sha256": "951e59ecd6f7b689adeec2affd2c9871eaa769c9d6438fcc4d9748402ed67b7b"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-haswell.dll",
+        "member": "ggml-cpu-haswell.dll",
+        "bytes": 1517568,
+        "sha256": "e0de82133b32acf16371b95c11c84b0ae66f07dd4d0588f5d7f27c0cb45dce1d"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-icelake.dll",
+        "member": "ggml-cpu-icelake.dll",
+        "bytes": 1724416,
+        "sha256": "419377ac7b7ed46161ab21520c4f338f4d9fa0ca1b655823859128278804bdbf"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-ivybridge.dll",
+        "member": "ggml-cpu-ivybridge.dll",
+        "bytes": 1383936,
+        "sha256": "28786aac574746e728b9d331104589156dc5822730c49b27eb6c044eade15dd3"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-piledriver.dll",
+        "member": "ggml-cpu-piledriver.dll",
+        "bytes": 1378816,
+        "sha256": "ac4d6227e5cc597623618d36bb4232f3905d9bd4b6e153b6fa09614e4ca77922"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-sandybridge.dll",
+        "member": "ggml-cpu-sandybridge.dll",
+        "bytes": 1355264,
+        "sha256": "5b53fd1cd43969221de1a995585fc517c590ed9cdda2f87b71490da656a7707f"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-sapphirerapids.dll",
+        "member": "ggml-cpu-sapphirerapids.dll",
+        "bytes": 2003456,
+        "sha256": "bee925eaf3c5fa2eb4fbac4872780f2aafbf647aa9c94066bfc19867be3e2645"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-skylakex.dll",
+        "member": "ggml-cpu-skylakex.dll",
+        "bytes": 1738240,
+        "sha256": "4d1b0f6a3fbbe185af5ff3342fd0e657981982cf4f857caecec7a7ce2464c3a7"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-sse42.dll",
+        "member": "ggml-cpu-sse42.dll",
+        "bytes": 977408,
+        "sha256": "63eb9e7db7c2293607ca5c45157000954895487e4fb46759c020c2c29f297015"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-x64.dll",
+        "member": "ggml-cpu-x64.dll",
+        "bytes": 970240,
+        "sha256": "cc1ae9bb984a6cff70d6d05b5388cf49d201c3d3cb7380954427deb3871184ab"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml-cpu-zen4.dll",
+        "member": "ggml-cpu-zen4.dll",
+        "bytes": 1733632,
+        "sha256": "755422d4fbf39d09176a7eb90ce6e82a993a8b08bd2ddd6952dac4ee23222cb2"
+      },
+      {
+        "path": "liquid/llama-cpu/ggml.dll",
+        "member": "ggml.dll",
+        "bytes": 78848,
+        "sha256": "66f89063626a06ced3df72d35c423a1a144dbd4083a342838eb17ecdf6d2ec13"
+      },
+      {
+        "path": "liquid/llama-cpu/libomp.dll",
+        "member": "libomp.dll",
+        "bytes": 856064,
+        "sha256": "1e4222f195d84e7355109d778e751dfe3c085e42c947f7fe3d7853181329dd40"
+      },
+      {
+        "path": "liquid/llama-cpu/llama-common.dll",
+        "member": "llama-common.dll",
+        "bytes": 8859136,
+        "sha256": "f443f68d6e45ab95516505a39c99af26af99fbf404ee25d5708578c93b459210"
+      },
+      {
+        "path": "liquid/llama-cpu/llama-server-impl.dll",
+        "member": "llama-server-impl.dll",
+        "bytes": 10155008,
+        "sha256": "d639a6fd4f6ae84c1f845b2ee632a0ba8dcfedd68e79fb7adf49619735910779"
+      },
+      {
+        "path": "liquid/llama-cpu/llama-server.exe",
+        "member": "llama-server.exe",
+        "bytes": 10240,
+        "sha256": "992c678874d18d59f7be063126d5f365d7fc55d007b816868a6652061757a858"
+      },
+      {
+        "path": "liquid/llama-cpu/llama.dll",
+        "member": "llama.dll",
+        "bytes": 4300288,
+        "sha256": "a5eb2058e5345c670ac9d6f9c4c088b7ca15e16182ebf2e34589fe5290bac0f8"
+      },
+      {
+        "path": "liquid/llama-cpu/mtmd.dll",
+        "member": "mtmd.dll",
+        "bytes": 3053568,
+        "sha256": "ae8392e0cd0fe4ef50a64150c5d5e78b2b27db89ab296a5976b5fe5daab96aad"
+      }
+    ]
   }
 ]

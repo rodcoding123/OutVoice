@@ -88,3 +88,5 @@
 .vz-model-title span,.vz-model-config{color:var(--muted);font-size:12px}
 .vz-model-card .vz-help{margin:3px 0}
 .vz-model-progress{width:100%;accent-color:var(--accent)}
+.vz-summary-option{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.vz-summary-option .vz-help{margin:5px 0 0;padding-left:24px}
