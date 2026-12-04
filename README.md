@@ -25,7 +25,7 @@ Record both sides of a call on Windows. Read it back by speaker, click a timesta
 
 ## Run it
 
-**[Download the portable Windows x64 ZIP](https://github.com/rodcoding123/OutVoice/releases/download/v0.1.3/OutVoice-v0.1.3-Windows-x64.zip).** Extract the entire folder and run **Iniciar OutVoice.cmd**. Python is included. The launcher downloads the local speech models on first use.
+**[Download the portable Windows x64 ZIP](https://github.com/rodcoding123/OutVoice/releases/latest).** Extract the entire ZIP and run **OutVoice.exe**. Python is included. On first launch, choose **Instalar todos os modelos** to download the voice models. You can enable optional Liquid summaries during setup or later in **Configurações**.
 
 Use **Windows 10 or 11 x64**, **Python 3.11 x64** with Tk, and the **WebView2 Runtime** for the modern interface. Run these commands in PowerShell. The initial setup downloads dependencies and speech models. Once installed, capture and transcription run locally.
 

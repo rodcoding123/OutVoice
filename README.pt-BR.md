@@ -16,7 +16,7 @@ Grave seu microfone e o áudio da chamada em faixas separadas, leia a conversa p
 
 ## Começar no Windows
 
-**[Baixar o ZIP portátil para Windows x64](https://github.com/rodcoding123/OutVoice/releases/download/v0.1.3/OutVoice-v0.1.3-Windows-x64.zip).** Extraia a pasta inteira e execute **Iniciar OutVoice.cmd**. O Python já vem no pacote. No primeiro uso, o iniciador baixa os modelos de voz.
+**[Baixar o ZIP portátil para Windows x64](https://github.com/rodcoding123/OutVoice/releases/latest).** Extraia todo o ZIP e abra **OutVoice.exe**. O Python já vem no pacote. Na primeira abertura, escolha **Instalar todos os modelos** para baixar os modelos de voz. Você pode ativar o resumo opcional com o Liquid na instalação ou mais tarde em **Configurações**.
 
 Use Windows 10 ou 11 de 64 bits, Python 3.11 x64 com Tk e o WebView2 Runtime para a interface moderna. No PowerShell, execute os comandos abaixo. O primeiro preparo baixa as dependências e os modelos. A gravação e a transcrição rodam no seu computador.
 
