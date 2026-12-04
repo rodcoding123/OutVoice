@@ -293,11 +293,13 @@ class DesktopService:
     def shutdown(self, confirm=False):
         if not confirm and (self.recorder or self.worker or self.summary_job.running()):
             if self.summary_job.running():
+                kind = "summary"
                 message = "Cancelar o resumo local e fechar o OutVoice?"
             else:
+                kind = "recording" if self.recorder else "processing"
                 message = ("Encerrar e salvar o áudio para processar depois?" if self.recorder else
                            "Interromper o processamento? Você poderá retomá-lo na biblioteca.")
-            return {"needsConfirmation":True,"message":message}
+            return {"needsConfirmation":True,"kind":kind,"message":message}
         if self.recorder:
             self.stop_capture(process=False)
         if self.worker:

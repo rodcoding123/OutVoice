@@ -1,6 +1,8 @@
 (() => {
   "use strict";
 
+  const i18n = window.OutVoiceI18n;
+  const {t, count, locale, speakerLabel, systemMessage} = i18n;
   let active;
   let nextId = 0;
   const ui = () => window.VozesUI;
@@ -86,7 +88,7 @@
     dialog.setAttribute("aria-labelledby", heading.id);
     const close = button("", "quiet", () => dialog.close());
     close.classList.add("vz-close");
-    close.setAttribute("aria-label", "Fechar");
+    close.setAttribute("aria-label", t("Fechar"));
     close.append(icon("close"));
     const body = el("div", "content");
     const footer = el("footer", "footer");
@@ -147,7 +149,7 @@
         footer.append(commit);
         return commit;
       },
-      cancel() { footer.append(button("Cancelar", "quiet", () => dialog.close())); },
+      cancel() { footer.append(button(t("Cancelar"), "quiet", () => dialog.close())); },
       async done(meetingId, notification) {
         dialog.close();
         try { await ui().refresh(meetingId); }
@@ -168,17 +170,16 @@
   }
 
   function today() {
-    const d = new Date();
-    const fmt = n => String(n).padStart(2, "0");
-    return "Reunião de " + fmt(d.getDate()) + "/" + fmt(d.getMonth()+1) + " às " + fmt(d.getHours()) + "h" + fmt(d.getMinutes());
+    const date = new Intl.DateTimeFormat(locale(), {dateStyle:"short", timeStyle:"short"}).format(new Date());
+    return t("Reunião de {date}", {date});
   }
 
   async function setup(importing = false) {
     const modelState=await ui().rpc("models");
     if(modelState && !modelState.coreReady) return models(modelState);
-    const s = modal(importing ? "Importar reunião" : "Nova gravação", "setup");
+    const s = modal(importing ? t("Importar reunião") : t("Nova gravação"), "setup");
     if (!s) return;
-    s.message(importing ? "Carregando opções de importação…" : "Buscando dispositivos de áudio…");
+    s.message(importing ? t("Carregando opções de importação…") : t("Buscando dispositivos de áudio…"));
     let data;
     try { data = await ui().rpc("setup", {importing: Boolean(importing)}); }
     catch (error) { if (s.dialog.open) s.message(error?.message || String(error), true); return; }
@@ -194,10 +195,10 @@
     title.required = true;
     title.autocomplete = "off";
     title.value = standard;
-    const language = select([["pt","Português"],["auto","Detectar automaticamente"],["en","English"],["es","Español"]]);
+    const language = select([["pt",t("Português")],["auto",t("Detectar automaticamente")],["en",t("Inglês")],["es",t("Espanhol")]]);
     if (importing) {
-      const file = el("span", "file", "Nenhum arquivo selecionado");
-      const pick = button("Escolher arquivo", "", () => s.act(async () => {
+      const file = el("span", "file", t("Nenhum arquivo selecionado"));
+      const pick = button(t("Escolher arquivo"), "", () => s.act(async () => {
         const path = await ui().rpc("pickFile");
         if (!path) return;
         const base = path.split(/[\\/]/).pop();
@@ -212,24 +213,24 @@
       const files = el("div", "section");
       const row = el("div", "row");
       row.append(pick, file);
-      files.append(el("span", "label", "Arquivo de áudio ou vídeo"), row);
+      files.append(el("span", "label", t("Arquivo de áudio ou vídeo")), row);
       s.add(files);
     }
-    s.add(field("Nome da reunião", title));
+    s.add(field(t("Nome da reunião"), title));
     let using;
     let group;
     if (plan) {
       const settings = el("div", "settings");
-      using = check(previous ? "Reutilizar último briefing" : "Usar briefing do Codex", !previous);
+      using = check(previous ? t("Reutilizar último briefing") : t("Usar briefing do Codex"), !previous);
       const facts = [plan.title, plan.remote, plan.client, plan.project].filter(Boolean);
-      if (Array.isArray(plan.terms)) facts.push(plan.terms.length + (plan.terms.length === 1 ? " termo" : " termos"));
+      if (Array.isArray(plan.terms)) facts.push(count("{count} termo", "{count} termos", plan.terms.length));
       const learned = Object.keys(plan.learned_spellings || {}).length;
-      if (learned) facts.push(learned + (learned === 1 ? " grafia aprendida" : " grafias aprendidas"));
+      if (learned) facts.push(count("{count} grafia aprendida", "{count} grafias aprendidas", learned));
       const detail = el("p", "help", facts.join(" · "));
       detail.classList.add("vz-plan");
       settings.append(using.wrap, detail);
       if (plan.remote) {
-        group = check("Há mais de uma pessoa na saída da chamada", false);
+        group = check(t("Há mais de uma pessoa na saída da chamada"), false);
         settings.append(group.wrap);
       }
       function applyPlan() {
@@ -243,30 +244,30 @@
       applyPlan();
       s.add(settings);
     }
-    s.add(field("Idioma da conversa", language));
+    s.add(field(t("Idioma da conversa"), language));
     let mic, output, personal;
     if (!importing) {
       const mics = data.mics || [], outputs = data.outputs || [];
       mic = select(mics.map(d => [d.index,d.name]));
       output = select(outputs.map(d => [d.index,d.name.replace(/\s*\[Loopback\]\s*$/i,"")]));
-      if (!mics.length) mic.append(el("option", null, "Nenhum microfone disponível"));
-      if (!outputs.length) output.append(el("option", null, "Nenhuma saída disponível"));
+      if (!mics.length) mic.append(el("option", null, t("Nenhum microfone disponível")));
+      if (!outputs.length) output.append(el("option", null, t("Nenhuma saída disponível")));
       mic.disabled = !mics.length;
       output.disabled = !outputs.length;
-      personal = check("Só eu falo neste microfone", true);
-      s.add(field("Microfone", mic), field("Saída usada pela chamada", output), personal.wrap);
-      s.add(el("p","help","A gravação inclui o áudio reproduzido nessa saída. Avise os participantes."));
+      personal = check(t("Só eu falo neste microfone"), true);
+      s.add(field(t("Microfone"), mic), field(t("Saída usada pela chamada"), output), personal.wrap);
+      s.add(el("p","help",t("A gravação inclui o áudio reproduzido nessa saída. Avise os participantes.")));
       if (!mics.length || !outputs.length) {
-        s.message("Conecte um microfone e uma saída de áudio ao Windows. Depois, abra a gravação novamente.", true);
+        s.message(t("Conecte um microfone e uma saída de áudio ao Windows. Depois, abra a gravação novamente."), true);
       }
     }
     s.cancel();
-    const commit = s.save(importing ? "Importar e processar" : "Iniciar gravação", async () => {
-      if (importing && !source) throw Error("Escolha um arquivo de áudio ou vídeo.");
+    const commit = s.save(importing ? t("Importar e processar") : t("Iniciar gravação"), async () => {
+      if (importing && !source) throw Error(t("Escolha um arquivo de áudio ou vídeo."));
       const name = title.value.trim();
-      if (!name) throw Error("Informe o nome da reunião.");
+      if (!name) throw Error(t("Informe o nome da reunião."));
       const usePlan = Boolean(using?.input.checked);
-      s.message(importing ? "Iniciando importação…" : "Abrindo os dispositivos…");
+      s.message(importing ? t("Iniciando importação…") : t("Abrindo os dispositivos…"));
       const result = await ui().rpc("start", {
         title:name, lang:language.value, source, mic:mic ? Number(mic.value) : null,
         output:output ? Number(output.value) : null, planId:usePlan ? plan.id : null,
@@ -283,25 +284,25 @@
   function review(row) {
     const data = ui().getMeeting();
     if (!row || !data?.meeting) return;
-    const s = modal("Conferir fala", "review");
+    const s = modal(t("Conferir fala"), "review");
     if (!s) return;
     const mid = data.meeting.id;
-    const meta = [clock(row.start) + " – " + clock(row.end),channels[row.track] || row.track,row.speaker];
-    if (row.overlap) meta.push("Vozes simultâneas");
+    const meta = [clock(row.start) + " – " + clock(row.end),t(channels[row.track] || row.track),speakerLabel(row)];
+    if (row.overlap) meta.push(t("Vozes simultâneas"));
     s.add(el("p","meta",meta.filter(Boolean).join(" · ")));
-    if (row.review_reason || row.risk) s.add(el("p","note",row.review_reason || row.risk));
+    if (row.review_reason || row.risk) s.add(el("p","note",systemMessage(row.review_reason || row.risk)));
     const controls = el("div","row");
-    controls.append(play(s,row,row.track,"Ouvir áudio original"));
+    controls.append(play(s,row,row.track,t("Ouvir áudio original")));
     if (row.track === "microfone" && data.tracks?.some(t => t.name === "chamada")) {
-      controls.append(play(s,row,"chamada","Ouvir saída no mesmo horário"));
+      controls.append(play(s,row,"chamada",t("Ouvir saída no mesmo horário")));
     }
     s.add(controls);
-    const readings = [["Whisper",row.raw_text || "Sem leitura neste trecho"],["Com contexto",row.contextual],
-      ["Parakeet",row.independent],["Parakeet · janela maior",row.independent_wide],["Whisper · janela maior",row.whisper_wide],
-      ["Revisão",row.adjudication]];
-    if (row.alternative && !readings.some(([,value]) => value === row.alternative)) readings.push(["Alternativa",row.alternative]);
+    const readings = [["Whisper",row.raw_text || t("Sem leitura neste trecho")],[t("Com contexto"),row.contextual],
+      ["Parakeet",row.independent],[t("Parakeet · janela maior"),row.independent_wide],[t("Whisper · janela maior"),row.whisper_wide],
+      [t("Revisão"),row.adjudication]];
+    if (row.alternative && !readings.some(([,value]) => value === row.alternative)) readings.push([t("Alternativa"),row.alternative]);
     const evidence = el("dl","evidence");
-    evidence.setAttribute("aria-label","Leituras do trecho");
+    evidence.setAttribute("aria-label",t("Leituras do trecho"));
     for (const [label, value] of readings) {
       if (!value) continue;
       const line = el("div","reading");
@@ -314,11 +315,11 @@
     edit.maxLength = 5000;
     edit.required = true;
     edit.value = row.text === "[Fala a conferir]" ? "" : (row.text || "");
-    const editField = field("Texto que você ouviu",edit);
+    const editField = field(t("Texto que você ouviu"),edit);
     if (row.alternative) {
       const bar = el("div","row");
       bar.classList.add("vz-editor-actions");
-      bar.append(editField.firstElementChild,button("Usar alternativa","quiet",() => {
+      bar.append(editField.firstElementChild,button(t("Usar alternativa"),"quiet",() => {
         edit.value = row.alternative;
         edit.focus();
       }));
@@ -326,19 +327,19 @@
     }
     s.add(editField);
     if (row.review_reason) {
-      const discard = button("Descartar eco ou ruído","quiet",() => s.act(async () => {
+      const discard = button(t("Descartar eco ou ruído"),"quiet",() => s.act(async () => {
         await ui().rpc("dismiss",{id:mid,seq:row.seq});
-        await s.done(mid,"Trecho descartado.");
+        await s.done(mid,t("Trecho descartado."));
       }));
       discard.classList.add("vz-discard");
       s.footer.append(discard);
     }
     s.cancel();
-    s.save("Confirmar fala",async () => {
+    s.save(t("Confirmar fala"),async () => {
       const text = edit.value.trim();
-      if (!text || text === "[Fala a conferir]") throw Error("Informe o texto que você ouviu.");
+      if (!text || text === "[Fala a conferir]") throw Error(t("Informe o texto que você ouviu."));
       await ui().rpc("review",{id:mid,seq:row.seq,text,expected:row.text});
-      await s.done(mid,"Fala confirmada.");
+      await s.done(mid,t("Fala confirmada."));
     });
     controls.firstElementChild.focus();
   }
@@ -349,30 +350,30 @@
     const rename = mode === "rename";
     const unidentified = ui().unidentified(row.key);
     if (rename && unidentified) {
-      ui().notify("Atribua a pessoa em uma fala específica desta voz incerta.");
+      ui().notify(t("Atribua a pessoa em uma fala específica desta voz incerta."));
       return;
     }
-    const s = modal(rename ? "Nomear voz" : "Atribuir falante","name");
+    const s = modal(rename ? t("Nomear voz") : t("Atribuir falante"),"name");
     if (!s) return;
     const mid = data.meeting.id;
     if (rename) {
-      const count = (data.rows || []).filter(r => r.key === row.key).length;
-      s.add(el("p","help",(row.speaker || "Voz selecionada") + " · " + count + (count === 1 ? " fala nesta reunião" : " falas nesta reunião")));
+      const total = (data.rows || []).filter(r => r.key === row.key).length;
+      s.add(el("p","help",speakerLabel(row,"Voz selecionada") + " · " + count("{count} fala nesta reunião", "{count} falas nesta reunião",total)));
       const samples = data.samples?.[row.key] || [];
       if (samples.length) {
         const audio = el("div","row");
-        for (const [n,sample] of samples.slice(0,2).entries()) audio.append(play(s,sample,sample.track,"Ouvir amostra " + (n+1),true));
+        for (const [n,sample] of samples.slice(0,2).entries()) audio.append(play(s,sample,sample.track,t("Ouvir amostra {number}",{number:n+1}),true));
         s.add(audio);
       }
     } else {
-      s.add(el("p","meta",[clock(row.start) + " – " + clock(row.end),channels[row.track] || row.track].join(" · ")));
-      if (row.text) s.add(el("p","note",row.text));
+      s.add(el("p","meta",[clock(row.start) + " – " + clock(row.end),t(channels[row.track] || row.track)].join(" · ")));
+      if (row.text) s.add(el("p","note",row.text==="[Fala a conferir]"?t(row.text):row.text));
     }
     const input = el("input","entry");
     input.type = "text";
     input.maxLength = 100;
     input.required = true;
-    input.value = unidentified ? "" : row.speaker || "";
+    input.value = unidentified ? "" : row.speaker ? speakerLabel(row) : "";
     const existing = new Set((data.rows || []).filter(r => r.speaker_confirmed).map(r => r.speaker).filter(Boolean));
     if (existing.size) {
       const list = el("datalist");
@@ -381,13 +382,13 @@
       input.setAttribute("list",list.id);
       s.add(list);
     }
-    s.add(field(rename ? "Nome desta pessoa na reunião" : "Quem falou neste trecho?",input));
+    s.add(field(rename ? t("Nome desta pessoa na reunião") : t("Quem falou neste trecho?"),input));
     s.cancel();
-    s.save(rename ? "Confirmar nome" : "Atribuir falante", async () => {
+    s.save(rename ? t("Confirmar nome") : t("Atribuir falante"), async () => {
       const value = input.value.trim();
-      if (!value) throw Error("Informe o nome da pessoa.");
+      if (!value) throw Error(t("Informe o nome da pessoa."));
       await ui().rpc(rename ? "rename" : "assign",rename ? {id:mid,key:row.key,name:value} : {id:mid,seq:row.seq,name:value});
-      await s.done(mid,rename ? "Nome confirmado." : "Falante atualizado.");
+      await s.done(mid,rename ? t("Nome confirmado.") : t("Falante atualizado."));
     });
     input.focus();
     input.select();
@@ -396,50 +397,53 @@
   function group() {
     const meeting=ui().getMeeting()?.meeting;
     if (!meeting) return;
-    const s=modal("Grupo da reunião");
+    const s=modal(t("Grupo da reunião"));
     if (!s) return;
     const input=el("input","entry");
     input.maxLength=60;
-    input.placeholder="Ex.: Leads, Devs ou Marketing";
+    input.placeholder=t("Ex.: Leads, Devs ou Marketing");
     input.value=meeting.conversation_group||"";
     const existing=el("datalist");
     existing.id=id();
     for (const name of ui().groups()) existing.append(new Option(name,name));
     input.setAttribute("list",existing.id);
-    s.add(field("Escolha ou crie um grupo",input),existing);
+    s.add(field(t("Escolha ou crie um grupo"),input),existing);
     async function save(name) {
       const saved=await ui().rpc("setGroup",{id:meeting.id,name});
-      await s.done(meeting.id,saved ? "Grupo atualizado." : "Reunião sem grupo.");
+      await s.done(meeting.id,saved ? t("Grupo atualizado.") : t("Reunião sem grupo."));
     }
-    if (meeting.conversation_group) s.footer.append(button("Remover grupo","quiet",()=>s.act(()=>save(""))));
+    if (meeting.conversation_group) s.footer.append(button(t("Remover grupo"),"quiet",()=>s.act(()=>save(""))));
     s.cancel();
-    s.save("Salvar",()=>save(input.value.trim()));
+    s.save(t("Salvar"),()=>save(input.value.trim()));
     input.focus();
     input.select();
   }
 
-  async function models(initial) {
+  async function models(initial, draft) {
     if(active?.open) return;
-    const current=initial || await ui().rpc("models");
-    const s=modal(initial ? "Preparar o OutVoice" : "Configurações","model-setup");
+    const current=draft?.status || initial || await ui().rpc("models");
+    const s=modal(initial ? t("Preparar o OutVoice") : t("Configurações"),"model-setup");
     if(!s) return;
     const disk=el("p","help"), cards=el("ul","model-list");
     const meter=el("progress","model-progress");
-    meter.setAttribute("aria-label","Instalação dos modelos");
+    meter.setAttribute("aria-label",t("Instalação dos modelos"));
     const detail=el("p","help");
     detail.setAttribute("role","status");
-    const liquid=check("Ativar resumo local com o Liquid",Boolean(current.summaryEnabled));
+    const liquid=check(t("Ativar resumo local com o Liquid"),draft?.choice ?? Boolean(current.summaryEnabled));
     const optional=el("section","summary-option");
     const optionalInfo=el("p","help");
     optional.append(liquid.wrap,optionalInfo);
     optional.hidden=!current.summary?.available;
-    s.add(el("p","help","Instale os modelos para transcrever e separar as vozes no computador."),
+    const interfaceLanguage=select([["auto",t("Idioma do Windows")],...Object.entries(i18n.locales)]);
+    interfaceLanguage.value=i18n.preference();
+    s.add(field(t("Idioma da interface"),interfaceLanguage),
+      el("p","help",t("Instale os modelos para transcrever e separar as vozes no computador.")),
       disk,optional,cards,meter,detail);
-    const close=button("Fechar","quiet",()=>s.dialog.close());
+    const close=button(t("Fechar"),"quiet",()=>s.dialog.close());
     s.footer.append(close);
     let poll, latest=current;
-    const bytes=n=>new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(n>=1e9?n/1e9:n/1e6)+(n>=1e9?" GB":" MB");
-    const commit=s.save("Instalar todos os modelos",async()=>{
+    const bytes=n=>new Intl.NumberFormat(locale(),{maximumFractionDigits:2}).format(n>=1e9?n/1e9:n/1e6)+(n>=1e9?" GB":" MB");
+    const commit=s.save(t("Instalar todos os modelos"),async()=>{
       const result=await ui().rpc("installModels",{includeSummary:liquid.input.checked});
       render(result);
       ui().setModelStatus(result);
@@ -452,20 +456,19 @@
       const download=status.download+(choice?(model.download||0):0);
       const installed=status.installedBytes+(choice?(model.bytes||0):0);
       const needsModels=!status.ready||choice&&!model.installed;
-      const summary=[bytes(installed)+" instalados ao concluir",bytes(status.free)+" livres"];
-      if(download) summary.unshift(bytes(download)+" para baixar");
-      if(required) summary.push(bytes(required)+" necessários durante a instalação");
+      const summary=[t("{size} instalados ao concluir",{size:bytes(installed)}),t("{size} livres",{size:bytes(status.free)})];
+      if(download) summary.unshift(t("{size} para baixar",{size:bytes(download)}));
+      if(required) summary.push(t("{size} necessários durante a instalação",{size:bytes(required)}));
       disk.textContent=summary.join(" · ");
-      optionalInfo.textContent="LFM2.5 1.2B Instruct em 4 bits · "+bytes(model.bytes||0)
-        +" com o runtime · CPU só ao gerar um resumo."
-        +(model.installed?" Arquivos instalados.":(model.download?" Download adicional de "+bytes(model.download)+".":""));
+      optionalInfo.textContent=[t("LFM2.5 1.2B Instruct em 4 bits · {size} com o runtime · CPU só ao gerar um resumo.",{size:bytes(model.bytes||0)}),
+        model.installed?t("Arquivos instalados."):model.download?t("Download adicional de {size}.",{size:bytes(model.download)}):""].filter(Boolean).join(" ");
       liquid.input.disabled=status.running;
       cards.replaceChildren(...status.models.map(model=>{
         const row=el("li","model-card");
         const title=el("div","model-title");
         title.append(el("strong",null,model.name),el("span",null,bytes(model.bytes)));
-        row.append(title,el("div","help",model.purpose),el("div","model-config",
-          model.config+(model.installed?" · Disponível":"")));
+        row.append(title,el("div","help",t(model.purpose)),el("div","model-config",
+          t(model.config)+(model.installed?" · "+t("Disponível"):"")));
         return row;
       }));
       meter.hidden=!status.running;
@@ -473,15 +476,15 @@
         meter.max=status.progress.total;
         meter.value=status.progress.received;
       } else meter.removeAttribute("value");
-      detail.textContent=status.running ? (status.detail || "Verificando os arquivos locais antes do download…") :
-        !needsModels ? "Os modelos selecionados estão disponíveis." : status.failed ?
-          (status.detail || "A instalação parou. Tente novamente para aproveitar os arquivos já verificados.") :
-          required>status.free ? "Libere espaço para baixar e extrair os modelos." : "";
-      commit.textContent=needsModels ? (choice ? "Instalar modelos selecionados" : "Instalar todos os modelos") :
-        "Salvar configurações";
+      detail.textContent=status.running ? (systemMessage(status.detail) || t("Verificando os arquivos locais antes do download…")) :
+        !needsModels ? t("Os modelos selecionados estão disponíveis.") : status.failed ?
+          (systemMessage(status.detail) || t("A instalação parou. Tente novamente para aproveitar os arquivos já verificados.")) :
+          required>status.free ? t("Libere espaço para baixar e extrair os modelos.") : "";
+      commit.textContent=needsModels ? (choice ? t("Instalar modelos selecionados") : t("Instalar todos os modelos")) :
+        t("Salvar configurações");
       commit.hidden=status.running || !needsModels && choice===Boolean(status.summaryEnabled);
       commit.disabled=status.running || required>status.free;
-      close.textContent=needsModels?"Fechar":"Concluir";
+      close.textContent=needsModels?t("Fechar"):t("Concluir");
     }
     async function update() {
       if(!s.dialog.open) return;
@@ -494,34 +497,41 @@
       } catch(error) { s.message(error.message,true); }
     }
     s.dialog.addEventListener("close",()=>clearTimeout(poll),{once:true});
+    interfaceLanguage.addEventListener("change",()=>{
+      ui().setLocale(interfaceLanguage.value);
+      const next={status:latest,choice:liquid.input.checked};
+      s.dialog.addEventListener("close",()=>models(initial,next).catch(error=>ui().notify(error.message)),{once:true});
+      s.dialog.close();
+    });
     liquid.input.addEventListener("change",()=>{
       if(latest.running) liquid.input.checked=Boolean(latest.summaryEnabled);
       render(latest);
     });
     render(current);
+    if(draft) interfaceLanguage.focus();
     if(current.running) await update();
   }
 
   async function mcp() {
-    const s = modal("Conectar IA via MCP","mcp");
+    const s = modal(t("Conectar IA via MCP"),"mcp");
     if (!s) return;
-    s.message("Lendo a configuração local…");
+    s.message(t("Lendo a configuração local…"));
     let data;
     try { data = await ui().rpc("mcp"); }
     catch (error) { if (s.dialog.open) s.message(error?.message || String(error),true); return; }
     if (!s.dialog.open) return;
     s.message("");
     const text = JSON.stringify(data.config,null,2);
-    s.add(el("p","help","Adicione este servidor à configuração MCP do seu cliente de IA para consultar falas e atas e preparar a próxima reunião. A conexão usa stdio."));
+    s.add(el("p","help",t("Adicione este servidor à configuração MCP do seu cliente de IA para consultar falas e atas e preparar a próxima reunião. A conexão usa stdio.")));
     const code = el("pre","code",text);
     code.tabIndex = 0;
-    code.setAttribute("aria-label","Configuração JSON do servidor OutVoice");
+    code.setAttribute("aria-label",t("Configuração JSON do servidor OutVoice"));
     s.add(code);
-    s.footer.append(button("Fechar","quiet",() => s.dialog.close()));
-    const copy = button("Copiar configuração","primary",() => s.act(async () => {
+    s.footer.append(button(t("Fechar"),"quiet",() => s.dialog.close()));
+    const copy = button(t("Copiar configuração"),"primary",() => s.act(async () => {
       await ui().rpc("copy",{text});
-      copy.textContent = "Copiado";
-      s.message("Configuração copiada.");
+      copy.textContent = t("Copiado");
+      s.message(t("Configuração copiada."));
     }));
     s.footer.append(copy);
     copy.focus();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -19,6 +20,14 @@ internal static class Launch
 {
     internal static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
     internal static readonly string Native = Path.Combine(Root, @"app\native");
+    internal static readonly string SystemLocale = CultureInfo.CurrentUICulture.Name;
+
+    internal static string Localize(string locale, string portuguese, string english, string spanish)
+    {
+        if (locale.StartsWith("en", StringComparison.OrdinalIgnoreCase)) return english;
+        if (locale.StartsWith("es", StringComparison.OrdinalIgnoreCase)) return spanish;
+        return portuguese;
+    }
 
     internal static string Python(string executable)
     {
@@ -26,7 +35,8 @@ internal static class Launch
         if (File.Exists(venv)) return venv;
         string portable = Path.Combine(Root, "runtime", executable);
         if (File.Exists(portable)) return portable;
-        throw new FileNotFoundException(@"Execute scripts\setup.ps1 para instalar o Python do OutVoice.");
+        throw new FileNotFoundException(Localize(SystemLocale, @"Execute scripts\setup.ps1 para instalar o Python do OutVoice.",
+            @"Run scripts\setup.ps1 to install OutVoice's Python runtime.", @"Ejecuta scripts\setup.ps1 para instalar Python para OutVoice."));
     }
 
     [STAThread]
@@ -62,7 +72,8 @@ internal static class Launch
             string python = Python("pythonw.exe");
             string script = Path.Combine(Root, @"app\main.py");
             if (!File.Exists(python) || !File.Exists(script))
-                throw new IOException("Extraia a pasta OutVoice completa antes de abrir o aplicativo.");
+                throw new IOException(Localize(SystemLocale, "Extraia a pasta OutVoice completa antes de abrir o aplicativo.",
+                    "Extract the entire OutVoice folder before opening the app.", "Extrae toda la carpeta de OutVoice antes de abrir la aplicación."));
             Process.Start(new ProcessStartInfo(python, "-E -s -X utf8 \"" + script + "\"") {
                 WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true
             });
@@ -87,8 +98,14 @@ internal sealed class Desktop : Form
     private Process service;
     private StreamWriter input;
     private string lastError;
+    private string locale = Launch.SystemLocale;
     private bool backendClosed, askingClose, mayClose;
     private long serial;
+
+    private string TextFor(string portuguese, string english, string spanish)
+    {
+        return Launch.Localize(locale, portuguese, english, spanish);
+    }
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
@@ -139,7 +156,8 @@ internal sealed class Desktop : Form
         try
         {
             string app = Path.Combine(Launch.Root, @"app\web");
-            if (!File.Exists(Path.Combine(app, "index.html"))) throw new FileNotFoundException("Interface ausente.");
+            if (!File.Exists(Path.Combine(app, "index.html"))) throw new FileNotFoundException(
+                TextFor("Interface ausente.", "The interface is missing.", "Falta la interfaz."));
             string data = Environment.GetEnvironmentVariable("VOZES_DADOS");
             data = Path.GetFullPath(String.IsNullOrWhiteSpace(data) ? Path.Combine(Launch.Root, "dados")
                                                                     : Path.Combine(Launch.Root, data));
@@ -244,7 +262,7 @@ internal sealed class Desktop : Form
     private void StartBackend(string data)
     {
         string script = Path.Combine(Launch.Root, @"app\desktop_service.py");
-        if (!File.Exists(script)) throw new FileNotFoundException("Serviço local ausente.");
+        if (!File.Exists(script)) throw new FileNotFoundException(TextFor("Serviço local ausente.", "The local service is missing.", "Falta el servicio local."));
         var info = new ProcessStartInfo(Launch.Python("python.exe"),
                                         "-s -X utf8 -u \"" + script + "\"") {
             WorkingDirectory = Launch.Root, CreateNoWindow = true, UseShellExecute = false,
@@ -295,7 +313,8 @@ internal sealed class Desktop : Form
 
     private async Task<object> Call(string method, IDictionary<string, object> args)
     {
-        if (backendClosed || input == null) throw new IOException("O serviço local está indisponível. " + lastError);
+        if (backendClosed || input == null) throw new IOException(TextFor("O serviço local está indisponível.",
+            "The local service is unavailable.", "El servicio local no está disponible.") + " " + lastError);
         string token = (++serial).ToString(System.Globalization.CultureInfo.InvariantCulture);
         string request = json.Serialize(new { id = token, method = method, @params = args });
         var waiter = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -329,6 +348,15 @@ internal sealed class Desktop : Form
             string method = (string)op;
             object result;
             switch (method) {
+                case "systemLocale": result = Launch.SystemLocale; break;
+                case "setLocale":
+                    object language;
+                    if (!args.TryGetValue("locale", out language) ||
+                        !(Object.Equals(language, "pt-BR") || Object.Equals(language, "en") || Object.Equals(language, "es")))
+                        throw new ArgumentException(TextFor("Idioma da interface inválido.", "Invalid interface language.", "Idioma de la interfaz no válido."));
+                    locale = (string)language;
+                    result = true;
+                    break;
                 case "appearance":
                     object theme;
                     if (!args.TryGetValue("theme", out theme) || !(theme is string) ||
@@ -338,8 +366,11 @@ internal sealed class Desktop : Form
                     result = true;
                     break;
                 case "pickFile":
-                    using (var picker = new OpenFileDialog { Title = "Importar áudio ou vídeo", CheckFileExists = true,
-                        Filter = "Áudio e vídeo|*.wav;*.m4a;*.mp3;*.mp4;*.mkv;*.webm;*.ogg;*.flac;*.aac;*.avi|Todos os arquivos|*.*" })
+                    using (var picker = new OpenFileDialog {
+                        Title = TextFor("Importar áudio ou vídeo", "Import audio or video", "Importar audio o vídeo"), CheckFileExists = true,
+                        Filter = TextFor("Áudio e vídeo", "Audio and video", "Audio y vídeo") +
+                            "|*.wav;*.m4a;*.mp3;*.mp4;*.mkv;*.webm;*.ogg;*.flac;*.aac;*.avi|" +
+                            TextFor("Todos os arquivos", "All files", "Todos los archivos") + "|*.*" })
                         result = picker.ShowDialog(this) == DialogResult.OK ? picker.FileName : null;
                     break;
                 case "copy":
@@ -366,15 +397,26 @@ internal sealed class Desktop : Form
         askingClose = true;
         try {
             var status = await Call("shutdown", new Dictionary<string, object> { {"confirm", false} }) as Dictionary<string, object>;
-            object busy, prompt;
+            object busy, kind;
             if (status != null && status.TryGetValue("needsConfirmation", out busy) && Object.Equals(busy, true)) {
-                string question = status.TryGetValue("message", out prompt) ? Convert.ToString(prompt) : "Há uma operação em andamento. Encerrar o OutVoice?";
+                status.TryGetValue("kind", out kind);
+                string question;
+                switch (kind as string) {
+                    case "summary": question = TextFor("Cancelar o resumo local e fechar o OutVoice?",
+                        "Cancel the local summary and close OutVoice?", "¿Cancelar el resumen local y cerrar OutVoice?"); break;
+                    case "recording": question = TextFor("Encerrar e salvar o áudio para processar depois?",
+                        "Stop and save the audio to process later?", "¿Detener y guardar el audio para procesarlo después?"); break;
+                    case "processing": question = TextFor("Interromper o processamento? Você poderá retomá-lo na biblioteca.",
+                        "Interrupt processing? You can resume it from the library.", "¿Interrumpir el procesamiento? Puedes reanudarlo desde la biblioteca."); break;
+                    default: question = TextFor("Há uma operação em andamento. Encerrar o OutVoice?",
+                        "An operation is still running. Close OutVoice?", "Hay una operación en curso. ¿Cerrar OutVoice?"); break;
+                }
                 if (MessageBox.Show(this, question, "OutVoice", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                                     MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 await Call("shutdown", new Dictionary<string, object> { {"confirm", true} });
             }
         } catch (Exception err) {
-            if (!backendClosed && MessageBox.Show(this, err.Message + "\nFechar a janela?", "OutVoice",
+            if (!backendClosed && MessageBox.Show(this, err.Message + "\n" + TextFor("Fechar a janela?", "Close the window?", "¿Cerrar la ventana?"), "OutVoice",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         } finally { askingClose = false; }
         mayClose = true;

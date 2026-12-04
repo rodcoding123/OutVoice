@@ -15,7 +15,7 @@ const row = (seq, key, speaker, speaker_confirmed = false) => ({
 });
 
 async function openMeeting(t, rows) {
-  const page = await browser.newPage();
+  const page = await browser.newPage({locale: "pt-BR"});
   t.after(() => page.close());
   await page.addInitScript(rows => {
     const meeting = {id: "demo", title: "Ensaio", lang: "pt", state: "pronta", duration: 10};
@@ -56,6 +56,77 @@ test("three detected or named voices have three cards despite abstentions on bot
   assert.equal(await third.evaluate(el => document.activeElement === el), true);
   await third.click();
   assert.equal(await page.locator("dialog[open] textarea").inputValue(), "Fala 3");
+});
+
+test("desktop language follows Windows, changes from Settings and survives reload", async t => {
+  const page = await browser.newPage({locale: "fr-FR"});
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    const meeting = {id: "demo", title: "Configurações", lang: "pt", state: "pronta", duration: 10};
+    const rows = [
+      {seq: 1, key: "voz-0", speaker: "Pessoa 1", track: "arquivo", start: 0, end: 1, text: "Nova gravação"},
+      {seq: 2, key: "voz-1", speaker: "Pessoa 2", speaker_confirmed: true, track: "arquivo", start: 1, end: 2, text: "Olá"}
+    ];
+    const settings = {ready: true, models: [], download: 0, free: 1e10, installedBytes: 0};
+    let reply;
+    window.chrome ??= {};
+    window.chrome.webview = {
+      addEventListener(_, handler) { reply = handler; },
+      postMessage({id, method}) {
+        const result = {list: {meetings: [meeting]}, meeting: {meeting, rows, tracks: [], notes: [], summary: {state: "ready", rows}},
+          models: settings, systemLocale: "en-US"}[method];
+        queueMicrotask(() => reply({data: {id, result}}));
+      }
+    };
+  });
+  await page.goto(url);
+  await page.getByRole("button", {name: "Settings", exact: true}).click({timeout: 4000});
+  await page.getByLabel("Interface language").selectOption("es");
+  await page.getByRole("heading", {name: "Configuración", exact: true}).waitFor();
+  await page.getByRole("dialog").getByRole("button", {name: "Cerrar", exact: true}).last().click();
+  await page.getByRole("button", {name: "Transcripción", exact: true}).waitFor();
+  assert.equal(await page.locator("html").getAttribute("lang"), "es");
+  assert.equal(await page.locator("#heading h1").innerText(), "Configurações");
+  assert.deepEqual(await page.locator(".fragment").allTextContents(), ["Nova gravação", "Olá"]);
+  await page.getByRole("button", {name: "Resumen", exact: true}).click();
+  assert.deepEqual(await page.locator(".summary-quote").allTextContents(), ["Nova gravação", "Olá"]);
+  assert.deepEqual(await page.locator(".note-head strong").allTextContents(), ["Persona 1", "Pessoa 2"]);
+  await page.reload();
+  await page.getByRole("button", {name: "Configuración", exact: true}).click();
+  await page.getByLabel("Idioma de la interfaz").selectOption("pt-BR");
+  await page.getByRole("heading", {name: "Configurações", exact: true}).last().waitFor();
+  assert.equal(await page.locator("html").getAttribute("lang"), "pt-BR");
+});
+
+test("first launch localizes model setup and a language change preserves the Liquid selection", async t => {
+  const page = await browser.newPage({locale: "es-MX", viewport: {width: 740, height: 490}});
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    let reply;
+    const settings = {ready: false, download: 2267116533, free: 1e10, installedBytes: 2267116533,
+      models: [{name: "Whisper", purpose: "Transcrição em vários idiomas", config: "GPU", bytes: 1e9}],
+      summary: {available: true, bytes: 780577271, download: 756506481}};
+    window.chrome ??= {};
+    window.chrome.webview = {
+      addEventListener(_, handler) { reply = handler; },
+      postMessage({id, method}) {
+        const result = {list: {meetings: []}, models: settings}[method];
+        queueMicrotask(() => reply({data: {id, result}}));
+      }
+    };
+  });
+  await page.goto(url);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("heading", {name: "Preparar OutVoice", exact: true}).waitFor();
+  assert.match(await dialog.innerText(), /2,27 GB|2\.27 GB/);
+  assert.match(await dialog.innerText(), /Transcripción en varios idiomas/);
+  const liquid = dialog.getByRole("checkbox", {name: "Activar resúmenes locales con Liquid"});
+  assert.equal(await liquid.isChecked(), false);
+  await liquid.check();
+  await dialog.getByLabel("Idioma de la interfaz").selectOption("en");
+  await dialog.getByRole("heading", {name: "Set up OutVoice", exact: true}).waitFor();
+  assert.equal(await dialog.getByRole("checkbox", {name: "Enable local summaries with Liquid"}).isChecked(), true);
+  await dialog.getByRole("button", {name: "Install selected models", exact: true}).waitFor();
 });
 
 test("unknown-only meeting gains its first voice when one utterance is assigned", async t => {

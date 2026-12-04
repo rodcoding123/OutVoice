@@ -1,5 +1,7 @@
 "use strict";
 (() => {
+  const i18n = window.OutVoiceI18n;
+  const {t, count, locale, speakerLabel, systemMessage} = i18n;
   const $ = id => document.getElementById(id);
   const app = document.querySelector(".app");
   const audio = $("audio");
@@ -46,20 +48,20 @@
     const response = event.data, request = requests.get(response?.id);
     if (!request) return;
     clearTimeout(request.timer); requests.delete(response.id);
-    if (response.error) request.reject(new Error(String(response.error))); else request.resolve(response.result);
+    if (response.error) request.reject(new Error(systemMessage(String(response.error)))); else request.resolve(response.result);
   });
   function rpc(method,params={}) {
-    if (!bridge) return Promise.reject(new Error("Abra o OutVoice pelo aplicativo do Windows."));
+    if (!bridge) return Promise.reject(new Error(t("Abra o OutVoice pelo aplicativo do Windows.")));
     return new Promise((resolve,reject) => {
       const id = ++serial;
-      const timer = setTimeout(() => {requests.delete(id); reject(new Error("O OutVoice demorou para responder."));},method==="pickFile" ? 600000 : 90000);
+      const timer = setTimeout(() => {requests.delete(id); reject(new Error(t("O OutVoice demorou para responder.")));},method==="pickFile" ? 600000 : 90000);
       requests.set(id,{resolve,reject,timer});
       try { bridge.postMessage({id,method,params}); }
       catch (error) { clearTimeout(timer); requests.delete(id); reject(error); }
     });
   }
   function notify(message) {
-    clearTimeout(toastTimeout); $("toast").textContent=String(message); $("toast").hidden=false;
+    clearTimeout(toastTimeout); $("toast").textContent=systemMessage(String(message)); $("toast").hidden=false;
     toastTimeout=setTimeout(() => { $("toast").hidden=true; },4600);
   }
   const run = fn => (...args) => Promise.resolve().then(() => fn(...args)).catch(e=>notify(e.message || e));
@@ -73,23 +75,23 @@
     const n=Math.floor(Math.max(0, Number(sec)||0)), pad=t=>String(t).padStart(2,"0");
     return (n>=3600 ? Math.floor(n/3600)+":" : "")+pad(Math.floor(n/60)%60)+":"+pad(n%60);
   }
-  const fold = text => String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR");
+  const fold = text => String(text||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
   const unidentified = key => !key || key.includes("incerta");
   function dateOf(m) { return new Date(m.created); }
-  function dateLabel(m, options) { const d=dateOf(m); return Number.isNaN(+d) ? "" : d.toLocaleDateString("pt-BR",options); }
+  function dateLabel(m, options) { const d=dateOf(m); return Number.isNaN(+d) ? "" : d.toLocaleDateString(locale(),options); }
   function dayGroup(m) {
     const day=dateOf(m), now=new Date(), yesterday=new Date(); yesterday.setDate(now.getDate()-1);
-    if (day.toDateString()===now.toDateString()) return "Hoje";
-    if (day.toDateString()===yesterday.toDateString()) return "Ontem";
+    if (day.toDateString()===now.toDateString()) return t("Hoje");
+    if (day.toDateString()===yesterday.toDateString()) return t("Ontem");
     return dateLabel(m,{day:"numeric",month:"short",year:day.getFullYear()!==now.getFullYear()?"numeric":undefined});
   }
   function groups() {
     return [...new Set(state.meetings.map(m=>m.conversation_group).filter(Boolean))]
-      .sort((a,b)=>a.localeCompare(b,"pt-BR"));
+      .sort((a,b)=>a.localeCompare(b,locale()));
   }
   function shelf() {
     const filter=$("groupFilter");
-    const options=[["all","Todos os grupos"],["none","Sem grupo"],...groups().map(name=>["g:"+name,name])];
+    const options=[["all",t("Todos os grupos")],["none",t("Sem grupo")],...groups().map(name=>["g:"+name,name])];
     filter.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
     if (!options.some(([value])=>value===state.groupFilter)) state.groupFilter="all";
     filter.value=state.groupFilter;
@@ -104,7 +106,7 @@
       if(m.id===state.active) b.append(el("i","live-dot"));
       items.append(b);
     }
-    if(!visible.length) items.append(el("div","day-group",state.meetings.length ? "Nenhuma reunião neste filtro" : "Nenhuma reunião salva"));
+    if(!visible.length) items.append(el("div","day-group",state.meetings.length ? t("Nenhuma reunião neste filtro") : t("Nenhuma reunião salva")));
     $("shelf").replaceChildren(items);
   }
   $("groupFilter").onchange=event=>{state.groupFilter=event.target.value; shelf();};
@@ -135,7 +137,7 @@
   }
   function controls(){
     const b=$("new"),live=state.stage==="gravando";
-    b.lastElementChild.textContent=live?"Encerrar gravação":"Nova gravação"; b.firstElementChild.replaceChildren(icon(live?"stop":"compose"));
+    b.lastElementChild.textContent=live?t("Encerrar gravação"):t("Nova gravação"); b.firstElementChild.replaceChildren(icon(live?"stop":"compose"));
     b.classList.toggle("live",live); b.disabled=!!state.stage&&!live; $("import").disabled=!!state.stage;
     $("find").disabled=!state.data?.rows.length; $("more").disabled=!state.id;
   }
@@ -148,33 +150,33 @@
   function metaValue(glyph,text){const span=el("span");span.append(icon(glyph),document.createTextNode(text));return span;}
   function render(){
     const d=state.data, head=$("heading"), view=$("view"); head.replaceChildren(); view.replaceChildren();
-    $("crumbTitle").textContent=d?.meeting.title||"Reuniões";
+    $("crumbTitle").textContent=d?.meeting.title||t("Reuniões");
     if(!d){
       const box=el("section","empty"), actions=el("div","actions");
-      box.append(document.querySelector(".mark").cloneNode(true),el("h1","","Sua primeira reunião"),el("p","","Grave uma conversa ou importe um arquivo para começar."));
-      actions.append(button("Nova gravação","compose",newCapture,"primary"),button("Importar arquivo","import",()=>window.VozesDialogs.setup(true)));
+      box.append(document.querySelector(".mark").cloneNode(true),el("h1","",t("Sua primeira reunião")),el("p","",t("Grave uma conversa ou importe um arquivo para começar.")));
+      actions.append(button(t("Nova gravação"),"compose",newCapture,"primary"),button(t("Importar arquivo"),"import",()=>window.VozesDialogs.setup(true)));
       box.append(actions); view.append(box); return;
     }
     const m=d.meeting, meta=el("div","meta"); head.append(el("h1","",m.title),meta);
     const date=dateLabel(m,{day:"numeric",month:"short",year:"numeric"});
     if(date) meta.append(metaValue("calendar",date));
     if(m.duration>0) meta.append(metaValue("clock",m.duration>=60?Math.round(m.duration/60)+" min":Math.round(m.duration)+" s"));
-    if(d.rows.length) meta.append(metaValue("users",state.voiceRows.size+(state.voiceRows.size===1?" voz":" vozes")));
-    if(languages[m.lang]) meta.append(metaValue("globe",languages[m.lang]));
-    const group=button(m.conversation_group || "Adicionar a grupo","library",()=>window.VozesDialogs.group(),"meeting-group");
-    group.setAttribute("aria-label",m.conversation_group ? "Alterar grupo: "+m.conversation_group : "Adicionar a grupo");
+    if(d.rows.length) meta.append(metaValue("users",count("{count} voz","{count} vozes",state.voiceRows.size)));
+    if(languages[m.lang]) meta.append(metaValue("globe",t(languages[m.lang])));
+    const group=button(m.conversation_group || t("Adicionar a grupo"),"library",()=>window.VozesDialogs.group(),"meeting-group");
+    group.setAttribute("aria-label",m.conversation_group ? t("Alterar grupo: {group}",{group:m.conversation_group}) : t("Adicionar a grupo"));
     meta.append(group);
     if(m.state!=="pronta"){renderStage(); return;}
-    const tabsbar=el("div","tabsbar"),tabs=el("nav","tabs"); tabs.setAttribute("aria-label","Seções da reunião");
-    for(const [key,label,glyph] of [["transcript","Transcrição","transcript"],["voices","Vozes","users"],["notes","Notas","notes"],["summary","Resumo","notes"]]){
+    const tabsbar=el("div","tabsbar"),tabs=el("nav","tabs"); tabs.setAttribute("aria-label",t("Seções da reunião"));
+    for(const [key,label,glyph] of [["transcript",t("Transcrição"),"transcript"],["voices",t("Vozes"),"users"],["notes",t("Notas"),"notes"],["summary",t("Resumo"),"notes"]]){
       const b=button(label,glyph,()=>setTab(key),"tab"+(state.tab===key?" active":""));
       b.setAttribute("aria-pressed",String(state.tab===key)); tabs.append(b);
     }
     tabsbar.append(tabs);
-    const count=d.rows.filter(r=>r.review_reason).length;
-    if(state.tab==="transcript" && (count||state.pending)){
-      const b=button("A revisar","filter",()=>{state.pending=!state.pending;render();},"pending-filter");
-      b.append(el("b","",count)); b.setAttribute("aria-pressed",String(state.pending)); tabsbar.append(b);
+    const reviewCount=d.rows.filter(r=>r.review_reason).length;
+    if(state.tab==="transcript" && (reviewCount||state.pending)){
+      const b=button(t("A revisar"),"filter",()=>{state.pending=!state.pending;render();},"pending-filter");
+      b.append(el("b","",reviewCount)); b.setAttribute("aria-pressed",String(state.pending)); tabsbar.append(b);
     }
     head.append(tabsbar);
     if(state.tab==="voices") return renderVoices();
@@ -199,41 +201,41 @@
   }
   function renderTranscript(){
     const query=state.find?state.query.trim():"";
-    const rows=state.data.rows.filter(r=>(!state.pending||r.review_reason)&&(!query||fold(r.text+" "+r.speaker).includes(fold(query))));
+    const rows=state.data.rows.filter(r=>(!state.pending||r.review_reason)&&(!query||fold(r.text+" "+speakerLabel(r)+" "+r.speaker).includes(fold(query))));
     if(state.pending){
       const priority=r=>/responsável|valor ou prazo|negação|eco/i.test(r.review_reason)?0:1;
       rows.sort((a,b)=>priority(a)-priority(b)||a.seq-b.seq);
     }
-    const matches=$("matches"); if(matches) matches.textContent=rows.length+(rows.length===1?" fala":" falas");
+    const matches=$("matches"); if(matches) matches.textContent=count("{count} fala","{count} falas",rows.length);
     const out=document.createDocumentFragment(); let previous, group, body, chosen, length=0, size=0;
     for(const r of rows){
       if(!previous || unidentified(r.key) || previous.key!==r.key || previous.track!==r.track || r.seq!==previous.seq+1 || r.start-previous.end>2.5 || size>=4 || length+(r.text||"").length>365){
         group=el("article","turn"); const content=el("div"), by=el("div","byline"), tools=el("div","turn-tools");
         chosen={row:r}; const selected=chosen;
-        by.append(el("span","",r.speaker || "Voz sem nome"),button(clock(r.start),null,()=>playClip(r.track,r.start,null),"stamp"));
-        tools.append(button("Revisar trecho","edit",()=>window.VozesDialogs.review(selected.row),"icon-button",true),button("Corrigir voz deste trecho","user",()=>window.VozesDialogs.name(selected.row,"assign"),"icon-button",true));
+        by.append(el("span","",speakerLabel(r)),button(clock(r.start),null,()=>playClip(r.track,r.start,null),"stamp"));
+        tools.append(button(t("Revisar trecho"),"edit",()=>window.VozesDialogs.review(selected.row),"icon-button",true),button(t("Corrigir voz deste trecho"),"user",()=>window.VozesDialogs.name(selected.row,"assign"),"icon-button",true));
         by.append(tools); body=el("p","turn-body");content.append(by,body);group.append(avatar(r),content);out.append(group);
         length=0;size=0;
       }
       const choice=chosen, speech=el("button","fragment"+(r.text==="[Fala a conferir]"?" clipped":""));speech.type="button";
-      speech.dataset.seq=String(r.seq); speech.title="Revisar trecho · "+clock(r.start);
-      highlighted(speech,r.text||"[Fala a conferir]",query);
-      if(r.review_reason){const mark=el("i","flag");mark.setAttribute("role","img");mark.setAttribute("aria-label","A revisar");speech.append(mark);}
+      speech.dataset.seq=String(r.seq); speech.title=t("Revisar trecho · {time}",{time:clock(r.start)});
+      highlighted(speech,!r.text || r.text==="[Fala a conferir]" ? t("[Fala a conferir]") : r.text,query);
+      if(r.review_reason){const mark=el("i","flag");mark.setAttribute("role","img");mark.setAttribute("aria-label",t("A revisar"));speech.append(mark);}
       speech.onfocus=speech.onpointerenter=()=>{choice.row=r;};
       speech.onclick=run(()=>window.VozesDialogs.review(r));
       speech.oncontextmenu=e=>{e.preventDefault();choice.row=r;window.VozesDialogs.name(r,"assign");};
       if(size) body.append(document.createTextNode(" ")); body.append(speech);
       previous=r;length+=(r.text||"").length;size++;
     }
-    if(!rows.length) out.append(info(query?"Nenhuma fala encontrada.":state.pending?"Todas as falas foram revisadas.":"Nenhuma fala detectada nesta reunião."));
+    if(!rows.length) out.append(info(query?t("Nenhuma fala encontrada."):state.pending?t("Todas as falas foram revisadas."):t("Nenhuma fala detectada nesta reunião.")));
     $("view").replaceChildren(out); markPlaying();
   }
   function addFind(){
     const bar=el("div","findrow"), input=el("input"); input.id="searchTerm";input.type="search";
-    input.value=state.query; input.placeholder="Buscar texto ou pessoa…"; input.setAttribute("aria-label","Buscar texto ou pessoa na transcrição");
+    input.value=state.query; input.placeholder=t("Buscar texto ou pessoa…"); input.setAttribute("aria-label",t("Buscar texto ou pessoa na transcrição"));
     const matches=el("span");matches.id="matches";
     input.oninput=()=>{state.query=input.value;renderTranscript();};
-    bar.append(icon("search"),input,matches,button("Fechar busca","close",closeFind,"icon-button",true));$("heading").append(bar);
+    bar.append(icon("search"),input,matches,button(t("Fechar busca"),"close",closeFind,"icon-button",true));$("heading").append(bar);
   }
   function openFind(){if(!state.data?.rows.length) return;state.tab="transcript";state.find=true;render();$("searchTerm").focus();$("searchTerm").select();}
   function closeFind(){state.find=false;state.query="";render();$("find").focus();}
@@ -245,26 +247,26 @@
     const out=document.createDocumentFragment();
     for(const [key,rows] of state.voiceRows){
       const r=rows[0], item=el("section","voice-item"),head=el("div","voice-head");
-      head.append(avatar(r),el("strong","",r.speaker),el("small","",rows.length+(rows.length===1?" fala":" falas")));
-      head.append(button(r.speaker_confirmed?"Editar nome":"Confirmar nome","edit",()=>window.VozesDialogs.name(r,"rename")));
+      head.append(avatar(r),el("strong","",speakerLabel(r)),el("small","",count("{count} fala","{count} falas",rows.length)));
+      head.append(button(r.speaker_confirmed?t("Editar nome"):t("Confirmar nome"),"edit",()=>window.VozesDialogs.name(r,"rename")));
       item.append(head);
       const sampleBar=el("div","actions sample-bar");
       const samples=state.data.samples[key] || [];
       for(const [i,sample] of samples.slice(0,2).entries()){
-        if(state.data.tracks.some(t=>t.name===sample.track)) sampleBar.append(button("Amostra "+(i+1)+" · "+clock(sample.start),"play",()=>playClip(sample.track,sample.start,sample.end),"secondary"));
+        if(state.data.tracks.some(t=>t.name===sample.track)) sampleBar.append(button(t("Amostra {number} · {time}",{number:i+1,time:clock(sample.start)}),"play",()=>playClip(sample.track,sample.start,sample.end),"secondary"));
       }
       if(sampleBar.children.length) item.append(sampleBar);
       out.append(item);
     }
-    if(!state.voiceRows.size)out.append(info("Nenhuma voz identificada nesta reunião."));
+    if(!state.voiceRows.size)out.append(info(t("Nenhuma voz identificada nesta reunião.")));
     const unassigned=state.data.rows.filter(r=>unidentified(r.key));
     if(unassigned.length){
       const details=el("details","unassigned"), list=el("ul");
-      const label=unassigned.length===1?" fala sem voz identificada":" falas sem voz identificada";
-      details.append(el("summary","",unassigned.length+label),list);
+      const label=count("{count} fala sem voz identificada","{count} falas sem voz identificada",unassigned.length);
+      details.append(el("summary","",label),list);
       for(const r of unassigned){
         const item=el("li");
-        item.append(button(clock(r.start)+" · "+r.text,null,()=>jumpTo(r.seq),"fragment"));
+        item.append(button(clock(r.start)+" · "+(r.text==="[Fala a conferir]"?t(r.text):r.text),null,()=>jumpTo(r.seq),"fragment"));
         list.append(item);
       }
       out.append(details);
@@ -275,15 +277,16 @@
     const out=document.createDocumentFragment();
     for(const n of state.data.notes){
       const item=el("article","note-item"),head=el("div","note-head");
-      head.append(icon("notes"),el("strong","",n.kind),el("small","",n.speaker),button(clock(n.start),null,()=>playClip(n.track,n.start,n.end),"stamp"));
+      const source = state.data.rows.find(row => row.seq === n.seq);
+      head.append(icon("notes"),el("strong","",t(n.kind)),el("small","",source ? speakerLabel(source) : n.speaker),button(clock(n.start),null,()=>playClip(n.track,n.start,n.end),"stamp"));
       item.append(head,el("p","",n.text));const actions=el("div","actions");
-      actions.append(button("Ver fala de origem","transcript",()=>jumpTo(n.seq),"secondary"));
-      for(const str of [n.owner&&("Responsável · "+n.owner),n.deadline&&("Prazo · "+n.deadline),n.pending_reason]){
+      actions.append(button(t("Ver fala de origem"),"transcript",()=>jumpTo(n.seq),"secondary"));
+      for(const str of [n.owner&&t("Responsável · {value}",{value:n.owner}),n.deadline&&t("Prazo · {value}",{value:n.deadline}),systemMessage(n.pending_reason)]){
         if(str)actions.append(el("span","note-detail",str));
       }
       item.append(actions);out.append(item);
     }
-    if(!state.data.notes.length)out.append(info("Nenhuma nota extraída desta reunião."));
+    if(!state.data.notes.length)out.append(info(t("Nenhuma nota extraída desta reunião.")));
     $("view").replaceChildren(out);
   }
   function setModelStatus(config){
@@ -300,38 +303,38 @@
     const tools=el("div","actions summary-tools");
     if(job?.state==="running") {
       const status=el("p","info-state",job.current?
-        "Analisando bloco "+job.current+" de "+job.total+"…":"Carregando o Liquid na CPU…");
+        t("Analisando bloco {current} de {total}…",job):t("Carregando o Liquid na CPU…"));
       status.setAttribute("role","status");
-      tools.append(status,button("Cancelar",null,async()=>{await rpc("cancelSummary",{id:state.id});}));
+      tools.append(status,button(t("Cancelar"),null,async()=>{await rpc("cancelSummary",{id:state.id});}));
     } else if(available) {
-      const generate=button(result.state==="ready"?"Refazer resumo":"Gerar resumo","notes",async()=>{
+      const generate=button(result.state==="ready"?t("Refazer resumo"):t("Gerar resumo"),"notes",async()=>{
         state.status.summaryJob=await rpc("startSummary",{id:state.id});
         if(state.tab==="summary") renderSummary();
       },"primary");
       generate.disabled=!!state.active||busy;
       tools.append(generate);
     } else {
-      tools.append(button("Configurar resumo local","settings",()=>window.VozesDialogs.models()));
+      tools.append(button(t("Configurar resumo local"),"settings",()=>window.VozesDialogs.models()));
     }
     const out=document.createDocumentFragment();
     out.append(tools);
     if(job?.state==="error") {
-      const warning=info(job.message);
+      const warning=info(systemMessage(job.message));
       warning.setAttribute("role","alert");
       out.append(warning);
     }
-    if(result.state==="stale") out.append(info("A transcrição mudou. Gere o resumo novamente."));
+    if(result.state==="stale") out.append(info(t("A transcrição mudou. Gere o resumo novamente.")));
     else if(!result.rows.length&&job?.state!=="running") out.append(info(
-      result.state==="ready"?"Nenhum trecho foi selecionado.":"O Liquid seleciona falas da transcrição para você conferir na origem."));
+      result.state==="ready"?t("Nenhum trecho foi selecionado."):t("O Liquid seleciona falas da transcrição para você conferir na origem.")));
     for(const row of result.rows) {
       const item=el("article","note-item"), head=el("div","note-head");
-      head.append(icon("notes"),el("strong","",row.speaker),
-        el("small","",channels[row.track]||row.track),
+      head.append(icon("notes"),el("strong","",speakerLabel(row)),
+        el("small","",t(channels[row.track]||row.track)),
         button(clock(row.start),null,()=>playClip(row.track,row.start,row.end),"stamp"));
       const quote=el("blockquote","summary-quote",row.text);
       const actions=el("div","actions");
-      actions.append(button("Ver fala de origem","transcript",()=>jumpTo(row.seq),"secondary"));
-      if(row.review_reason) actions.append(el("span","note-detail","Texto a conferir"));
+      actions.append(button(t("Ver fala de origem"),"transcript",()=>jumpTo(row.seq),"secondary"));
+      if(row.review_reason) actions.append(el("span","note-detail",t("Texto a conferir")));
       item.append(head,quote,actions);
       out.append(item);
     }
@@ -340,20 +343,20 @@
 
   function renderStage(){
     const d=state.data, m=d.meeting, live=m.id===state.active,stateName=live?state.stage:m.state;
-    const box=el("section","stage"), names={gravando:"Gravando",processando:"Processando reunião",erro:"Falha ao processar",salva:"Áudio salvo",interrompida:"Gravação interrompida",importando:"Importando arquivo"};
+    const box=el("section","stage"), names={gravando:t("Gravando"),processando:t("Processando reunião"),erro:t("Falha ao processar"),salva:t("Áudio salvo"),interrompida:t("Gravação interrompida"),importando:t("Importando arquivo")};
     box.append(el("h2","",names[stateName]||m.state));
-    const desc=el("p","info-state",live?state.status.detail||m.detail:m.detail);desc.id="stageDetail";box.append(desc);
-    if(m.capture_warning)box.append(el("p","warning",m.capture_warning));
+    const desc=el("p","info-state",systemMessage(live?state.status.detail||m.detail:m.detail));desc.id="stageDetail";box.append(desc);
+    if(m.capture_warning)box.append(el("p","warning",systemMessage(m.capture_warning)));
     if(live&&stateName==="gravando"){
       const meters=el("div","meters");
       for(const key of ["microfone","chamada"]){
-        const label=el("label","meter",channels[key]),value=el("progress"),text=el("span");
+        const label=el("label","meter",t(channels[key])),value=el("progress"),text=el("span");
         value.max=100;value.id="meter-"+key;text.id="level-"+key;label.append(value,text);meters.append(label);
       }
       const counter=el("p","stage-clock","00:00");counter.id="stageElapsed";
-      box.append(counter,meters,button("Encerrar gravação","stop",newCapture,"primary"));
+      box.append(counter,meters,button(t("Encerrar gravação"),"stop",newCapture,"primary"));
     } else if(["erro","salva","interrompida"].includes(m.state)){
-      const retry=button("Processar novamente","restore",async()=>{
+      const retry=button(t("Processar novamente"),"restore",async()=>{
         let source=null;
         if(!d.tracks.length){source=await rpc("pickFile"); if(!source) return;}
         const result=await rpc("retry",{id:m.id,source});await refresh(result.id);
@@ -363,7 +366,7 @@
   }
   function updateStage(){
     if(!state.id || state.id!==state.status.active) return;
-    if($("stageDetail")&&state.status.detail) $("stageDetail").textContent=state.status.detail;
+    if($("stageDetail")&&state.status.detail) $("stageDetail").textContent=systemMessage(state.status.detail);
     if($("stageElapsed"))$("stageElapsed").textContent=clock(state.status.elapsed);
     for(const key of ["chamada","microfone"]){
       const value=state.status.levels?.[key];if($("meter-"+key)&&Number.isFinite(value)){
@@ -397,25 +400,25 @@
     const tracks=state.data?.tracks||[],enabled=!!tracks.length&&state.data.meeting.state!=="gravando";
     $("playerArea").hidden=!enabled;
     if(!enabled){if(state.track)resetAudio();return;}
-    const options=tracks.map(t=>{const op=el("option","",channels[t.name]||t.name);op.value=t.name;return op;});
+    const options=tracks.map(track=>{const op=el("option","",t(channels[track.name]||track.name));op.value=track.name;return op;});
     $("source").replaceChildren(...options);
     if(!tracks.some(t=>t.name===state.track))setTrack((tracks.find(t=>t.name==="chamada")||tracks[0]).name);
     $("source").value=state.track;updateTime();requestAnimationFrame(drawWave);
   }
   async function mediaReady(){
     if(audio.readyState>=1)return;
-    if(audio.error)throw new Error("Não foi possível abrir esta faixa de áudio.");
+    if(audio.error)throw new Error(t("Não foi possível abrir esta faixa de áudio."));
     return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>finish(false),10000);
       const ready=()=>finish(true),error=()=>finish(false);
       const finish=ok=>{clearTimeout(timer);audio.removeEventListener("loadedmetadata",ready);audio.removeEventListener("error",error);
-        if(ok)resolve();else reject(new Error("Não foi possível abrir esta faixa de áudio."));};
+        if(ok)resolve();else reject(new Error(t("Não foi possível abrir esta faixa de áudio.")));};
       audio.addEventListener("loadedmetadata",ready);audio.addEventListener("error",error);
     });
   }
   let playVersion=0;
   async function playClip(track,start,end){
-    if(!state.data?.tracks.some(t=>t.name===track) || state.data.meeting.state==="gravando") throw new Error("A faixa de áudio ainda não está disponível.");
+    if(!state.data?.tracks.some(t=>t.name===track) || state.data.meeting.state==="gravando") throw new Error(t("A faixa de áudio ainda não está disponível."));
     const version=++playVersion, id=state.id;setTrack(track);await mediaReady();
     if(version!==playVersion || id!==state.id || track!==state.track) return;
     audio.currentTime=Math.min(Math.max(0,Number(start)||0),duration());
@@ -448,7 +451,7 @@
   function updateTime(){
     const current=audio.currentTime||0,total=duration();$("audioTime").textContent=clock(current)+" / "+clock(total);
     $("seek").max=String(total||1);$("seek").value=String(current);$("seek").setAttribute("aria-valuetext",clock(current));
-    const paused=audio.paused, label=paused?"Reproduzir áudio":"Pausar áudio";
+    const paused=audio.paused, label=paused?t("Reproduzir áudio"):t("Pausar áudio");
     if($("play").title!==label || !$("play").firstChild){$("play").title=label;$("play").setAttribute("aria-label",label);$("play").replaceChildren(icon(paused?"play":"pause"));}
     drawWave();markPlaying();
   }
@@ -463,23 +466,24 @@
   });
   $("seek").oninput=run(async e=>{const value=Number(e.target.value),version=++playVersion;state.clipEnd=null;await mediaReady();if(version===playVersion){audio.currentTime=Math.min(value,duration());updateTime();}});
   const speeds=[1,1.25,1.5,2,.75];
-  $("speed").onclick=()=>{audio.defaultPlaybackRate=speeds[(speeds.indexOf(audio.playbackRate)+1)%speeds.length];audio.playbackRate=audio.defaultPlaybackRate;$("speed").textContent=String(audio.playbackRate).replace(".",",")+"×";};
+  function formatSpeed(){ $("speed").textContent=new Intl.NumberFormat(locale()).format(audio.playbackRate)+"×"; }
+  $("speed").onclick=()=>{audio.defaultPlaybackRate=speeds[(speeds.indexOf(audio.playbackRate)+1)%speeds.length];audio.playbackRate=audio.defaultPlaybackRate;formatSpeed();};
   new ResizeObserver(drawWave).observe($("wave"));
   function closeMenu(){ $("menu").hidden=true;$("more").setAttribute("aria-expanded","false"); }
   function menu(){
     if(!$("menu").hidden){closeMenu();return;}
     const options=$("menu");options.replaceChildren();
-    options.append(button("Atualizar reunião","restore",async()=>{closeMenu();await refresh();},""));
+    options.append(button(t("Atualizar reunião"),"restore",async()=>{closeMenu();await refresh();},""));
     if(state.data.rows.length){
-      options.append(button("Copiar transcrição","copy",async()=>{
+      options.append(button(t("Copiar transcrição"),"copy",async()=>{
         closeMenu();const text=state.data.rows.map(r=>"["+clock(r.start)+"] "+r.speaker+" · "+r.text).join("\n");
-        await rpc("copy",{text});notify("Transcrição copiada.");
+        await rpc("copy",{text});notify(t("Transcrição copiada."));
       },""));
     }
-    if(state.data.canRestore)options.append(button("Restaurar trecho descartado","restore",async()=>{
-      closeMenu();await rpc("restore",{id:state.id});await refresh();notify("Trecho restaurado.");
+    if(state.data.canRestore)options.append(button(t("Restaurar trecho descartado"),"restore",async()=>{
+      closeMenu();await rpc("restore",{id:state.id});await refresh();notify(t("Trecho restaurado."));
     },""));
-    options.append(button("Configuração MCP","plug",()=>{closeMenu();return window.VozesDialogs.mcp();},""));
+    options.append(button(t("Configuração MCP"),"plug",()=>{closeMenu();return window.VozesDialogs.mcp();},""));
     options.hidden=false;$("more").setAttribute("aria-expanded","true");options.querySelector("button")?.focus();
   }
   let resultIndex=0;
@@ -493,7 +497,7 @@
       b.append(el("span","",m.title),el("small","",m.conversation_group||dateLabel(m,{day:"2-digit",month:"2-digit"})));b.classList.toggle("current",i===resultIndex);
       list.append(b);
     });
-    if(!visible.length)list.append(el("p","","Nenhuma reunião encontrada."));
+    if(!visible.length)list.append(el("p","",t("Nenhuma reunião encontrada.")));
     return visible.length;
   }
   function palette(){if($("palette").open)return;closeMenu();resultIndex=0;$("paletteInput").value="";results();$("palette").showModal();$("paletteInput").focus();}
@@ -507,7 +511,7 @@
   function applyTheme(theme){
     document.documentElement.dataset.theme=theme;$("theme").replaceChildren(icon(theme==="dark"?"sun":"moon"));
     if(bridge)rpc("appearance",{theme}).catch(()=>{});
-    const label=theme==="dark"?"Usar tema claro":"Usar tema escuro";$("theme").setAttribute("aria-label",label);$("theme").title=label;drawWave();
+    const label=theme==="dark"?t("Usar tema claro"):t("Usar tema escuro");$("theme").setAttribute("aria-label",label);$("theme").title=label;drawWave();
   }
   $("theme").onclick=()=>{const next=document.documentElement.dataset.theme==="dark"?"light":"dark";applyTheme(next);safeWrite("voz.theme",next);};
   applyTheme(safeRead("voz.theme")==="light"?"light":"dark");
@@ -530,15 +534,29 @@
   $("quick").onclick=palette;$("find").onclick=openFind;$("more").onclick=menu;
   $("new").onclick=run(newCapture);$("import").onclick=run(()=>window.VozesDialogs.setup(true));$("connection").onclick=run(()=>window.VozesDialogs.mcp());
   $("models").onclick=run(()=>window.VozesDialogs.models());
-  window.VozesUI={rpc,notify,getMeeting:()=>state.data,groups,refresh,playClip,unidentified,setModelStatus};
-  document.addEventListener("DOMContentLoaded",()=>{
+  function syncLocale(){
+    if(bridge) rpc("setLocale",{locale:locale()}).catch(()=>{});
+  }
+  function setLocale(preference){
+    i18n.setPreference(preference);
+    syncLocale();
+    closeMenu();
+    shelf(); render(); configurePlayer(); controls(); formatSpeed();
+    applyTheme(document.documentElement.dataset.theme);
+  }
+  window.VozesUI={rpc,notify,getMeeting:()=>state.data,groups,refresh,playClip,unidentified,setModelStatus,setLocale};
+  document.addEventListener("DOMContentLoaded",async()=>{
+    i18n.setSystem();
+    try { if(bridge) i18n.setSystem(await rpc("systemLocale")); } catch {}
+    syncLocale();
+    applyTheme(document.documentElement.dataset.theme);
     refresh().then(async()=>{
       try {
         const models=await rpc("models");
         if(models) setModelStatus(models);
         if(models && (!models.ready || models.summaryEnabled&&!models.summary?.installed)) await window.VozesDialogs.models(models);
       } catch(error) { notify(error.message || error); }
-    }).catch(error=>{$("view").replaceChildren(info(error.message),button("Tentar novamente","restore",()=>refresh()));});
+    }).catch(error=>{$("view").replaceChildren(info(error.message),button(t("Tentar novamente"),"restore",()=>refresh()));});
   },{once:true});
   setInterval(poll,1300);
 })();
