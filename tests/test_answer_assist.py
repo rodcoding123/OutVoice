@@ -5,11 +5,32 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
-from answer_assist import codex_reply, excerpt, provider_arguments, reply_prompt
+from answer_assist import codex_prefetched_reply, codex_reply, excerpt, provider_arguments, reply_prompt
 from live_audio import LiveAudio
 
 
 class AssistTests(unittest.TestCase):
+    def test_prepared_codex_reads_mcp_before_starting_one_turn(self):
+        calls = []
+        class Stream:
+            def call(self, method, params):
+                calls.append((method, params))
+                if method == "mcpServer/tool/call":
+                    return {"structuredContent": {"falas": [{"text": "Original question?"}]}}
+                return {"turn": {"id": "turn"}}
+
+            def next(self):
+                return next(events)
+
+        events = iter([
+            {"method": "item/agentMessage/delta", "params": {"turnId": "turn", "delta": "Answer."}},
+            {"method": "turn/completed", "params": {"turn": {"id": "turn", "status": "completed"}}},
+        ])
+        self.assertEqual(codex_prefetched_reply(Stream(), "fork", "en", "", lambda _: None), "Answer.")
+        self.assertEqual([name for name, _ in calls], ["mcpServer/tool/call", "turn/start"])
+        self.assertEqual(calls[1][1]["input"], [])
+        self.assertIn("Original question?", calls[1][1]["toolOutput"]["output"])
+
     def test_replay_exposes_only_bounded_past_and_omits_hidden_metadata(self):
         def row(start, end, text, **extra):
             return dict(start=start, end=end, text=text, track="chamada", **extra)

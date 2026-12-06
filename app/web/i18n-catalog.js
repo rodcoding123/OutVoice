@@ -3,6 +3,9 @@
 // Portuguese source messages with English and Spanish translations.
 const outvoiceMessages = {
   "Me ajuda a responder": ["Help me answer", "Ayúdame a responder"],
+  "Preparando o contexto do Codex…": ["Preparing the Codex context…", "Preparando el contexto de Codex…"],
+  "Codex pronto para a próxima pergunta.": ["Codex is ready for the next question.", "Codex está listo para la próxima pregunta."],
+  "Não foi possível preparar o Codex. Você pode tentar ao gerar a sugestão.": ["Could not prepare Codex. You can try when generating the suggestion.", "No se pudo preparar Codex. Puedes intentarlo al generar la sugerencia."],
   "Provedor de IA": ["AI provider", "Proveedor de IA"],
   "ID da sessão existente": ["Existing session ID", "ID de la sesión existente"],
   "A IA recebe até 55 segundos de texto e usa a sessão escolhida. A sugestão aparece só aqui.": ["The AI gets up to 55 seconds of transcript and uses the selected session. The suggestion appears only here.", "La IA recibe hasta 55 segundos de transcripción y usa la sesión elegida. La sugerencia solo aparece aquí."],

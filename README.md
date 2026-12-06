@@ -55,7 +55,7 @@ A summary is an opinion. A recording is evidence.
 
 ## Run it
 
-The local build includes a **Help me answer** prototype. Sign in to the Codex or Claude Code CLI and select a saved local session with the meeting context. Enable live transcription during recording, then click **Generate suggestion** after a question. You can also choose a replay timestamp in an already processed meeting. Each request makes up to 55 seconds of transcript available over MCP to a temporary fork of the selected session. The suggestion appears in OutVoice.
+The local build includes a **Help me answer** prototype. Sign in to the Codex or Claude Code CLI and select a saved local session with the meeting context. With Codex, enter the session ID before the question and wait for **Codex is ready for the next question**. Enable live transcription during recording, then click **Generate suggestion** after a question. You can also choose a replay timestamp in an already processed meeting. Each request makes up to 55 seconds of transcript available over MCP to a temporary fork of the selected session. The suggestion appears in OutVoice.
 
 **[⬇ Download the portable Windows x64 ZIP](https://github.com/rodcoding123/OutVoice/releases/latest).** Extract the entire ZIP and run **OutVoice.exe**. Python is included. On first launch, choose **Instalar todos os modelos** to download the voice models. You can enable optional Liquid summaries during setup or later in **Configurações**.
 

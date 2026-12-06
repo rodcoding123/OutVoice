@@ -321,7 +321,14 @@ class DesktopService:
         result["live"] = bool(source and not source.error)
         if source:
             result.update(liveReady=source.ready, liveError=source.error)
+        result["codexPreparation"] = self.assist.preparation(id)
         return result
+
+    def prepareAssist(self, id, session):
+        meeting = self.library.meeting(id)
+        if meeting["state"] == "pronta" or self.active == id and self.recorder:
+            self.assist.prepare(id, session)
+        return self.assistStatus(id)
 
     def startAssist(self, id, provider, session, question="", at=None):
         if self.active == id and self.recorder:
@@ -368,7 +375,7 @@ class DesktopService:
     def dispatch(self, method, params):
         if method not in ("list","meeting","status","setup","start","stop","retry","review","dismiss","restore",
                           "assign","rename","setGroup","models","installModels","startSummary","cancelSummary",
-                          "mcp","shutdown","enableAssist","assistStatus","startAssist","cancelAssist"):
+                          "mcp","shutdown","enableAssist","assistStatus","prepareAssist","startAssist","cancelAssist"):
             raise ValueError("Operação desconhecida.")
         if not isinstance(params,dict):
             raise ValueError("Parâmetros inválidos.")

@@ -567,10 +567,13 @@
     if (position > 0) until.value = position.toFixed(2);
     const answer = el("p", "assist-answer");
     answer.hidden = true;
+    const contextStatus = el("p", "help");
+    contextStatus.setAttribute("role", "status");
+    contextStatus.hidden = true;
     const floating = el("div", "row");
     s.add(el("p", "help", t("A IA recebe até 55 segundos de texto e usa a sessão escolhida. A sugestão aparece só aqui.")),
       field(t("Provedor de IA"), provider), field(t("ID da sessão existente"), session),
-      el("p", "help", t("Use o ID de uma sessão local que já tenha o contexto da reunião.")),
+      el("p", "help", t("Use o ID de uma sessão local que já tenha o contexto da reunião.")), contextStatus,
       field(t("Pergunta ou foco (opcional)"), question));
     if (!live) s.add(field(t("Ponto do replay (segundos)"), until));
     s.add(answer, floating);
@@ -581,7 +584,7 @@
     });
     cancel.hidden = true;
     s.footer.append(close, cancel);
-    let timer;
+    let timer, prepareTimer;
     let requested = false;
     const activate = button(t("Ativar transcrição ao vivo"), "primary", () => s.act(async () => {
       await ui().rpc("enableAssist", {id: meeting.id});
@@ -597,13 +600,39 @@
     });
     if (live) generate.hidden = true;
     const number = seconds => new Intl.NumberFormat(locale(), {maximumFractionDigits: 1}).format(seconds);
+    function prepare() {
+      clearTimeout(prepareTimer);
+      const id = session.value.trim().toLowerCase();
+      if (provider.value !== "codex" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
+        contextStatus.hidden = true;
+        return;
+      }
+      contextStatus.hidden = false;
+      contextStatus.textContent = t("Preparando o contexto do Codex…");
+      prepareTimer = setTimeout(async () => {
+        try {
+          await ui().rpc("prepareAssist", {id: meeting.id, session: id});
+          await update();
+        } catch(error) { if (s.dialog.open) s.message(error.message, true); }
+      }, 250);
+    }
+    session.addEventListener("input", prepare);
+    provider.addEventListener("change", prepare);
     async function update() {
       if (!s.dialog.open) return;
+      clearTimeout(timer);
       try {
         const status = await ui().rpc("assistStatus", {id: meeting.id});
         if (!s.dialog.open) return;
         const running = status.state === "running";
+        const justFinished = requested && !running;
         requested = running;
+        const context = status.codexPreparation;
+        const preparation = provider.value === "codex" && context?.session === session.value.trim().toLowerCase() ? context.state : null;
+        const contextMessages = {warming: "Preparando o contexto do Codex…", ready: "Codex pronto para a próxima pergunta.",
+                                 error: "Não foi possível preparar o Codex. Você pode tentar ao gerar a sugestão."};
+        contextStatus.hidden = running || !preparation;
+        if (preparation) contextStatus.textContent = t(contextMessages[preparation]);
         generate.hidden = running || live && (!status.liveReady || Boolean(status.liveError));
         activate.hidden = status.live;
         cancel.hidden = !running;
@@ -611,7 +640,6 @@
         else { answer.textContent = ""; answer.hidden = true; }
         if (running) {
           s.message(t(status.segments ? "Aguardando o provedor de IA…" : "Preparando o trecho da conversa…"));
-          timer = setTimeout(update, 220);
         } else if (status.state === "done") {
           const message = t("Sugestão em {seconds} s.", {seconds: number(status.totalSeconds ?? 0)});
           s.message(message + (status.incomplete ? " " + t("A transcrição ao vivo pode estar incompleta.") : ""));
@@ -620,15 +648,19 @@
         else if (status.state === "cancelled") s.message(t("Sugestão cancelada."));
         else if (live && status.live && !status.liveReady) {
           s.message(t("Carregando o transcritor ao vivo…"));
-          timer = setTimeout(update, 440);
         } else if (live && status.liveReady) s.message(t("Transcrição ao vivo ativa. Clique em Gerar sugestão depois da pergunta."));
+        if (running || preparation === "warming" || live && status.live && !status.liveReady) {
+          timer = setTimeout(update, running ? 160 : 350);
+        } else if (justFinished && status.state === "done" && !preparation) prepare();
       } catch (error) { if (s.dialog.open) s.message(error.message, true); }
     }
     s.dialog.addEventListener("close", () => {
       clearTimeout(timer);
+      clearTimeout(prepareTimer);
       if (requested) ui().rpc("cancelAssist", {id: meeting.id}).catch(() => {});
     }, {once:true});
     await update();
+    if (saved.session && saved.provider === "codex" && contextStatus.hidden) prepare();
   }
 
   window.VozesDialogs = {setup, review, name, group, models, mcp, assist};
