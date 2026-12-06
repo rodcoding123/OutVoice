@@ -3,6 +3,11 @@
 // Portuguese source messages with English and Spanish translations.
 const outvoiceMessages = {
   "Me ajuda a responder": ["Help me answer", "Ayúdame a responder"],
+  "Pré-aquecer o contexto do Claude Code": ["Warm up the Claude Code context", "Precalentar el contexto de Claude Code"],
+  "Faz uma chamada à IA antes da pergunta, usando a sessão escolhida. A transcrição só é enviada quando você pede a sugestão.": ["Calls the AI before the question using the selected session. The transcript is only sent when you request a suggestion.", "Llama a la IA antes de la pregunta con la sesión elegida. La transcripción solo se envía cuando pides una sugerencia."],
+  "Preparando o Claude Code…": ["Preparing Claude Code…", "Preparando Claude Code…"],
+  "Claude Code pronto para a próxima pergunta.": ["Claude Code is ready for the next question.", "Claude Code está listo para la próxima pregunta."],
+  "Não foi possível preparar o Claude Code. Você pode tentar ao gerar a sugestão.": ["Could not prepare Claude Code. You can try when generating the suggestion.", "No se pudo preparar Claude Code. Puedes intentarlo al generar la sugerencia."],
   "Preparando o contexto do Codex…": ["Preparing the Codex context…", "Preparando el contexto de Codex…"],
   "Codex pronto para a próxima pergunta.": ["Codex is ready for the next question.", "Codex está listo para la próxima pregunta."],
   "Não foi possível preparar o Codex. Você pode tentar ao gerar a sugestão.": ["Could not prepare Codex. You can try when generating the suggestion.", "No se pudo preparar Codex. Puedes intentarlo al generar la sugerencia."],
@@ -34,6 +39,8 @@ const outvoiceMessages = {
   "O Codex recusou a sessão ou o pedido. Confira o ID, a conta e a versão do CLI.": ["Codex rejected the session or the request. Check the ID, account, and CLI version.", "Codex rechazó la sesión o la solicitud. Comprueba el ID, la cuenta y la versión del CLI."],
   "O Codex não confirmou a leitura do trecho ao vivo por MCP.": ["Codex did not confirm reading the live excerpt over MCP.", "Codex no confirmó la lectura del fragmento en directo mediante MCP."],
   "O Claude Code não confirmou a leitura do trecho via MCP. Confira a sessão e as permissões.": ["Claude Code did not confirm reading the excerpt over MCP. Check the session and permissions.", "Claude Code no confirmó la lectura del fragmento mediante MCP. Comprueba la sesión y los permisos."],
+  "O Claude Code não conseguiu preparar a sessão.": ["Claude Code could not prepare the session.", "Claude Code no pudo preparar la sesión."],
+  "O MCP não devolveu o trecho da conversa.": ["MCP did not return the conversation excerpt.", "MCP no devolvió el fragmento de la conversación."],
   "A sugestão demorou para chegar.": ["The suggestion took too long to arrive.", "La sugerencia tardó demasiado en llegar."],
   "Instale o CLI do provedor e entre na sua conta.": ["Install the provider's CLI and sign in.", "Instala el CLI del proveedor e inicia sesión."],
   "Não foi possível conectar ao provedor selecionado.": ["Could not connect to the selected provider.", "No se pudo conectar al proveedor seleccionado."],

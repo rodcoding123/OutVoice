@@ -192,6 +192,7 @@ class DesktopService:
             raise ValueError("Não há gravação em andamento.")
         mid = self.active
         self._close_live_audio()
+        self.assist.discard_preparation(mid)
         duration = time.perf_counter()-self.recorder.started
         try:
             warning = self.recorder.stop() or ""
@@ -321,13 +322,15 @@ class DesktopService:
         result["live"] = bool(source and not source.error)
         if source:
             result.update(liveReady=source.ready, liveError=source.error)
-        result["codexPreparation"] = self.assist.preparation(id)
+        preparation = self.assist.preparation(id)
+        result["assistPreparation"] = preparation
+        result["codexPreparation"] = preparation if preparation and preparation["provider"] == "codex" else None
         return result
 
-    def prepareAssist(self, id, session):
+    def prepareAssist(self, id, session, provider="codex", prime=False):
         meeting = self.library.meeting(id)
         if meeting["state"] == "pronta" or self.active == id and self.recorder:
-            self.assist.prepare(id, session)
+            self.assist.prepare(id, session, provider, prime)
         return self.assistStatus(id)
 
     def startAssist(self, id, provider, session, question="", at=None):

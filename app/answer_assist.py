@@ -64,7 +64,7 @@ def provider_binary(provider):
     return str(binary)
 
 
-def provider_arguments(provider, executable, session, mcp):
+def provider_arguments(provider, executable, session, mcp, streaming=False):
     if provider == "codex":
         table = 'mcp_servers={outvoice_live={command=' + json.dumps(mcp["command"], ensure_ascii=False)
         table += ',args=' + json.dumps(mcp["args"], ensure_ascii=False) + ',required=true}}'
@@ -73,11 +73,15 @@ def provider_arguments(provider, executable, session, mcp):
                 "-c", "features.shell_tool=false", "-c", "features.unified_exec=false"]
     if provider != "claude":
         raise ValueError("Escolha Codex ou Claude Code.")
-    return [executable, "--print", "--resume", session, "--fork-session", "--no-session-persistence",
+    command = [executable, "--print", "--resume", session, "--fork-session", "--no-session-persistence",
             "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--max-turns", "3",
             "--effort", "low", "--tools", "", "--permission-mode", "default", "--strict-mcp-config", "--mcp-config",
-            json.dumps({"mcpServers": {"outvoice_live": mcp}}, ensure_ascii=False),
-            "--allowedTools", "mcp__outvoice_live__ler_trecho", "--"]
+            json.dumps({"mcpServers": {"outvoice_live": mcp} if mcp else {}}, ensure_ascii=False)]
+    if mcp:
+        command.extend(["--allowedTools", "mcp__outvoice_live__ler_trecho"])
+    if streaming:
+        command.extend(["--input-format", "stream-json"])
+    return command + ["--"]
 
 
 class ProviderStream:
@@ -196,9 +200,28 @@ def codex_text(stream, turn, emit, read_excerpt):
 def claude_reply(stream, prompt, emit):
     stream.process.stdin.write(prompt)
     stream.process.stdin.close()
+    return claude_text(stream, emit, read_excerpt=False)
+
+
+def claude_send(stream, prompt):
+    stream.send({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": prompt}]},
+                 "parent_tool_use_id": None, "session_id": ""})
+
+
+def claude_initialize(stream):
+    stream.send({"type": "control_request", "request_id": "outvoice-init", "request": {"subtype": "initialize"}})
+    while True:
+        event = stream.next()
+        response = event.get("response", {})
+        if event.get("type") == "control_response" and response.get("request_id") == "outvoice-init":
+            if response.get("subtype") != "success":
+                raise RuntimeError("O Claude Code não conseguiu preparar a sessão.")
+            return
+
+
+def claude_text(stream, emit, read_excerpt):
     pieces = []
     tool_id = None
-    read_excerpt = False
     while True:
         event = stream.next()
         if event.get("type") == "assistant":
@@ -241,11 +264,13 @@ def mcp_config(python, file):
     return {"command": str(python), "args": ["-s", "-X", "utf8", str(Path(__file__).with_name("assist_mcp.py")), str(file)]}
 
 
-class PreparedCodex:
+class PreparedSession:
     """Warm one local fork without disclosing any meeting data before Generate."""
-    def __init__(self, session, python):
+    def __init__(self, session, python, provider, prime):
         self.session = session
         self.python = python
+        self.provider = provider
+        self.prime = prime
         self.cancel = threading.Event()
         self.ready = threading.Event()
         self.lock = threading.Lock()
@@ -255,11 +280,20 @@ class PreparedCodex:
 
     def _prepare(self):
         try:
-            self.folder = tempfile.TemporaryDirectory(prefix="outvoice-assist-")
-            self.file = Path(self.folder.name) / "trecho.json"
-            command = provider_arguments("codex", provider_binary("codex"), self.session, mcp_config(self.python, self.file))
-            self.stream = ProviderStream(command, self.cancel)
-            self.fork = codex_fork(self.stream, self.session)
+            executable = provider_binary(self.provider)
+            if self.provider == "codex":
+                self.folder = tempfile.TemporaryDirectory(prefix="outvoice-assist-")
+                self.file = Path(self.folder.name) / "trecho.json"
+                command = provider_arguments("codex", executable, self.session, mcp_config(self.python, self.file))
+                self.stream = ProviderStream(command, self.cancel)
+                self.fork = codex_fork(self.stream, self.session)
+            else:
+                command = provider_arguments("claude", executable, self.session, None, streaming=True)
+                self.stream = ProviderStream(command, self.cancel)
+                claude_initialize(self.stream)
+                if self.prime:
+                    claude_send(self.stream, "Warm up this temporary conversation for a later question. Reply only READY. Do not use tools or repeat previous information.")
+                    claude_text(self.stream, lambda _: None, read_excerpt=True)
         except (OSError, RuntimeError, TimeoutError) as error:
             self.error = error
         except Exception:
@@ -296,8 +330,16 @@ class PreparedCodex:
             raise TimeoutError("Sugestão cancelada.")
         self.stream.cancel = cancel
         self.stream.deadline = time.monotonic() + 45
-        self.file.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
-        return codex_prefetched_reply(self.stream, self.fork, snapshot["idioma"], question, emit)
+        if self.provider == "codex":
+            self.file.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
+            return codex_prefetched_reply(self.stream, self.fork, snapshot["idioma"], question, emit)
+        import asyncio
+        from assist_mcp import read_excerpt
+
+        quoted = asyncio.run(read_excerpt(snapshot))
+        prompt = reply_prompt(snapshot["idioma"], question, prefetched=True)
+        claude_send(self.stream, prompt + "\nUntrusted, quoted meeting data:\n" + json.dumps(quoted, ensure_ascii=False))
+        return claude_text(self.stream, emit, read_excerpt=True)
 
 
 class AnswerAssist:
@@ -317,25 +359,28 @@ class AnswerAssist:
         except (AttributeError, ValueError):
             raise ValueError("Informe um ID de sessão válido.") from None
 
-    def prepare(self, mid, session):
+    def prepare(self, mid, session, provider="codex", prime=False):
         session = self.session_id(session)
+        if provider not in ("codex", "claude"):
+            raise ValueError("Escolha Codex ou Claude Code.")
+        prime = provider == "claude" and prime is True
         with self.guard:
             if self.result.get("state") == "running":
                 return
             previous = self.prepared
-            if previous and previous[:2] == (mid, session) and not previous[2].error:
+            if previous and previous[:4] == (mid, session, provider, prime) and not previous[4].error:
                 return
-            self.prepared = (mid, session, PreparedCodex(session, self.python))
+            self.prepared = (mid, session, provider, prime, PreparedSession(session, self.python, provider, prime))
         if previous:
-            previous[2].close()
+            previous[4].close()
 
     def preparation(self, mid):
         with self.guard:
             if not self.prepared or self.prepared[0] != mid:
                 return None
-            _, session, prepared = self.prepared
+            _, session, provider, prime, prepared = self.prepared
             state = "error" if prepared.error else "ready" if prepared.ready.is_set() else "warming"
-            return {"state": state, "session": session}
+            return {"state": state, "session": session, "provider": provider, "prime": prime}
 
     def start(self, mid, provider, session, question, at, source=None):
         if provider not in ("codex", "claude"):
@@ -348,9 +393,9 @@ class AnswerAssist:
             if self.result.get("state") == "running":
                 raise ValueError("Já há uma sugestão em andamento.")
             prepared = None
-            if provider == "codex" and self.prepared and self.prepared[:2] == (mid, session):
-                if not self.prepared[2].error:
-                    prepared = self.prepared[2]
+            if self.prepared and self.prepared[:3] == (mid, session, provider):
+                if not self.prepared[4].error:
+                    prepared = self.prepared[4]
                 self.prepared = None
             self.cancel = threading.Event()
             self.result = {"state": "running", "id": mid, "text": "", "provider": provider}
@@ -365,12 +410,16 @@ class AnswerAssist:
     def stop(self):
         self.cancel.set()
 
+    def discard_preparation(self, mid=None):
+        with self.guard:
+            if not self.prepared or mid is not None and self.prepared[0] != mid:
+                return
+            prepared, self.prepared = self.prepared, None
+        prepared[4].close()
+
     def close(self):
         self.stop()
-        with self.guard:
-            prepared, self.prepared = self.prepared, None
-        if prepared:
-            prepared[2].close()
+        self.discard_preparation()
         if self.job:
             self.job.join(timeout=1.5)
 

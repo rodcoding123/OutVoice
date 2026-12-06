@@ -554,6 +554,11 @@
     session.required = true;
     session.autocomplete = "off";
     session.value = saved.session || "";
+    const warm = check(t("Pré-aquecer o contexto do Claude Code"), Boolean(saved.prime));
+    const warmHelp = el("p", "help", t("Faz uma chamada à IA antes da pergunta, usando a sessão escolhida. A transcrição só é enviada quando você pede a sugestão."));
+    const warmOption = el("section", "summary-option");
+    warmOption.append(warm.wrap, warmHelp);
+    warmOption.hidden = provider.value !== "claude";
     const question = el("input", "entry");
     question.maxLength = 500;
     question.value = saved.question || "";
@@ -573,7 +578,7 @@
     const floating = el("div", "row");
     s.add(el("p", "help", t("A IA recebe até 55 segundos de texto e usa a sessão escolhida. A sugestão aparece só aqui.")),
       field(t("Provedor de IA"), provider), field(t("ID da sessão existente"), session),
-      el("p", "help", t("Use o ID de uma sessão local que já tenha o contexto da reunião.")), contextStatus,
+      el("p", "help", t("Use o ID de uma sessão local que já tenha o contexto da reunião.")), warmOption, contextStatus,
       field(t("Pergunta ou foco (opcional)"), question));
     if (!live) s.add(field(t("Ponto do replay (segundos)"), until));
     s.add(answer, floating);
@@ -593,7 +598,7 @@
     if (live) floating.append(activate);
     const generate = s.save(t("Gerar sugestão"), async () => {
       const selection = {provider: provider.value, session: session.value.trim(), question: question.value};
-      assistSessions.set(meeting.id, selection);
+      assistSessions.set(meeting.id, {...selection, prime: warm.input.checked});
       await ui().rpc("startAssist", {id: meeting.id, ...selection, at: live ? null : Number(until.value)});
       requested = true;
       await update();
@@ -603,21 +608,26 @@
     function prepare() {
       clearTimeout(prepareTimer);
       const id = session.value.trim().toLowerCase();
-      if (provider.value !== "codex" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
+      const selected = provider.value;
+      const prime = selected === "claude" && warm.input.checked;
+      warmOption.hidden = selected !== "claude";
+      if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
         contextStatus.hidden = true;
         return;
       }
       contextStatus.hidden = false;
-      contextStatus.textContent = t("Preparando o contexto do Codex…");
+      contextStatus.textContent = t(selected === "claude" ? "Preparando o Claude Code…" : "Preparando o contexto do Codex…");
+      assistSessions.set(meeting.id, {provider: selected, session: id, question: question.value, prime});
       prepareTimer = setTimeout(async () => {
         try {
-          await ui().rpc("prepareAssist", {id: meeting.id, session: id});
+          await ui().rpc("prepareAssist", {id: meeting.id, session: id, provider: selected, prime});
           await update();
         } catch(error) { if (s.dialog.open) s.message(error.message, true); }
       }, 250);
     }
     session.addEventListener("input", prepare);
     provider.addEventListener("change", prepare);
+    warm.input.addEventListener("change", prepare);
     async function update() {
       if (!s.dialog.open) return;
       clearTimeout(timer);
@@ -627,10 +637,15 @@
         const running = status.state === "running";
         const justFinished = requested && !running;
         requested = running;
-        const context = status.codexPreparation;
-        const preparation = provider.value === "codex" && context?.session === session.value.trim().toLowerCase() ? context.state : null;
-        const contextMessages = {warming: "Preparando o contexto do Codex…", ready: "Codex pronto para a próxima pergunta.",
-                                 error: "Não foi possível preparar o Codex. Você pode tentar ao gerar a sugestão."};
+        const context = status.assistPreparation || status.codexPreparation;
+        const claude = provider.value === "claude";
+        const selected = context?.provider || "codex";
+        const preparation = selected === provider.value && context?.session === session.value.trim().toLowerCase()
+          && Boolean(context.prime) === (claude && warm.input.checked) ? context.state : null;
+        const contextMessages = claude ? {warming: "Preparando o Claude Code…", ready: "Claude Code pronto para a próxima pergunta.",
+          error: "Não foi possível preparar o Claude Code. Você pode tentar ao gerar a sugestão."} :
+          {warming: "Preparando o contexto do Codex…", ready: "Codex pronto para a próxima pergunta.",
+            error: "Não foi possível preparar o Codex. Você pode tentar ao gerar a sugestão."};
         contextStatus.hidden = running || !preparation;
         if (preparation) contextStatus.textContent = t(contextMessages[preparation]);
         generate.hidden = running || live && (!status.liveReady || Boolean(status.liveError));
@@ -651,7 +666,7 @@
         } else if (live && status.liveReady) s.message(t("Transcrição ao vivo ativa. Clique em Gerar sugestão depois da pergunta."));
         if (running || preparation === "warming" || live && status.live && !status.liveReady) {
           timer = setTimeout(update, running ? 160 : 350);
-        } else if (justFinished && status.state === "done" && !preparation) prepare();
+        } else if (justFinished && status.state === "done" && !preparation && (live || !claude)) prepare();
       } catch (error) { if (s.dialog.open) s.message(error.message, true); }
     }
     s.dialog.addEventListener("close", () => {
@@ -660,7 +675,7 @@
       if (requested) ui().rpc("cancelAssist", {id: meeting.id}).catch(() => {});
     }, {once:true});
     await update();
-    if (saved.session && saved.provider === "codex" && contextStatus.hidden) prepare();
+    if (saved.session && contextStatus.hidden) prepare();
   }
 
   window.VozesDialogs = {setup, review, name, group, models, mcp, assist};

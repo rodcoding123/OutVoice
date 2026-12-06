@@ -165,7 +165,7 @@ test("reply assistance sends one explicit replay request with the chosen provide
         if (method === "startAssist") window.requests.push(params);
         if (method === "prepareAssist") window.preparations.push(params);
         const suggestion = window.requests.length ? {state: "done", text: "Sugestão de teste", totalSeconds: 2.3} : {};
-        if (window.preparations.length) suggestion.codexPreparation = {state: "ready", session: window.preparations[0].session};
+        if (window.preparations.length) suggestion.assistPreparation = {state: "ready", ...window.preparations.at(-1)};
         const result = {list: {meetings: [meeting]}, meeting: {meeting, rows: [], tracks: [], notes: []},
           assistStatus: suggestion, startAssist: suggestion}[method];
         queueMicrotask(() => reply({data: {id, result}}));
@@ -177,8 +177,13 @@ test("reply assistance sends one explicit replay request with the chosen provide
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("ID da sessão existente").fill("12345678-1234-1234-1234-123456789abc");
   await dialog.getByText("Codex pronto para a próxima pergunta.", {exact:true}).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.preparations), [{id: "demo", session: "12345678-1234-1234-1234-123456789abc"}]);
+  assert.deepEqual(await page.evaluate(() => window.preparations), [{id: "demo", session: "12345678-1234-1234-1234-123456789abc",
+    provider:"codex", prime:false}]);
   await dialog.getByLabel("Provedor de IA").selectOption("claude");
+  await dialog.getByRole("checkbox", {name: "Pré-aquecer o contexto do Claude Code"}).check();
+  await dialog.getByText("Claude Code pronto para a próxima pergunta.", {exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.preparations.at(-1)), {id: "demo",
+    session: "12345678-1234-1234-1234-123456789abc", provider:"claude", prime:true});
   await dialog.getByLabel("Ponto do replay (segundos)").fill("12.5");
   assert.deepEqual(await page.evaluate(() => window.requests), []);
   await dialog.getByRole("button", {name: "Gerar sugestão"}).click();

@@ -1,15 +1,34 @@
 import sys
+import asyncio
+import importlib.util
 import threading
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
-from answer_assist import codex_prefetched_reply, codex_reply, excerpt, provider_arguments, reply_prompt
+from answer_assist import claude_send, codex_prefetched_reply, codex_reply, excerpt, provider_arguments, reply_prompt
 from live_audio import LiveAudio
 
 
 class AssistTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("mcp"), "MCP runtime not installed")
+    def test_local_mcp_returns_the_frozen_excerpt(self):
+        from assist_mcp import read_excerpt
+
+        snapshot = {"ate_segundos": 10, "falas": [{"text": "The original question."}]}
+        self.assertEqual(asyncio.run(read_excerpt(snapshot)), snapshot)
+
+    def test_prepared_claude_uses_streaming_and_has_no_remote_tools(self):
+        options = provider_arguments("claude", "claude.exe", "session", None, streaming=True)
+        self.assertEqual(options[options.index("--input-format") + 1], "stream-json")
+        self.assertNotIn("--allowedTools", options)
+        self.assertIn('{"mcpServers": {}}', options)
+        events = []
+        stream = type("Stream", (), {"send": staticmethod(events.append)})()
+        claude_send(stream, "question")
+        self.assertEqual(events[0]["message"]["content"], [{"type": "text", "text": "question"}])
+
     def test_prepared_codex_reads_mcp_before_starting_one_turn(self):
         calls = []
         class Stream:
