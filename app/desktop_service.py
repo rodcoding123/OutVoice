@@ -61,6 +61,9 @@ class DesktopService:
         self.summary_job = SummaryJob(self.library, self.model_setup.root)
         self.assist = AnswerAssist(self.library, PYTHON)
         self.live_audio = None
+        self.active_binding = None
+        self.binding_pending = False
+        self.binding_error = False
         self.library.recover()
         # A worker can finish normally even when the previous host window disappeared.
         self.active = next((m["id"] for m in self.library.meetings(limit=-1) if m["state"]=="processando"),None)
@@ -76,6 +79,8 @@ class DesktopService:
             issue = self.recorder.health()
             if issue:
                 self.stop_capture(issue)
+            elif self.binding_pending:
+                self._prepare_bound_assist()
         elif self.worker:
             if self.worker.poll() is not None:
                 if self.library.meeting(self.active)["state"] == "processando":
@@ -105,7 +110,7 @@ class DesktopService:
         return {"meeting":meeting, "rows":rows, "notes":self.library.notes(id,limit=-1,include_pending=True),
                 "samples":voice_samples(self.library,id,rows), "tracks":track_data(self.library.folder(id),rows),
                 "canRestore":bool(self.library.last_dismissed(id)), "context":self.library.call_context(id),
-                "summary":self.library.summary(id, rows)}
+                "summary":self.library.summary(id, rows), "assistBinding":self.active_binding if self.active == id else None}
 
     def status(self):
         levels = {"microfone":-100., "chamada":-100.}
@@ -118,8 +123,18 @@ class DesktopService:
             for name,track in zip(levels,self.recorder.tracks):
                 db = track.meter_db - 25*max(0.,time.monotonic()-track.meter_time)
                 levels[name] = round(min(0.,max(-100.,float(db))),1)
+        bound = None
+        if self.recorder and self.active_binding:
+            info = self.assistStatus(self.active)
+            preparation = info.get("assistPreparation") or {}
+            phase = preparation.get("state", "warming" if self.binding_pending else "idle")
+            if self.binding_error or info.get("liveError"):
+                phase = "error"
+            elif phase == "ready" and not info.get("liveReady"):
+                phase = "warming"
+            bound = {"state":phase, "provider":preparation.get("provider", self.active_binding["provider"])}
         return {"active":self.active, "stage":self.stage, "detail":detail, "elapsed":round(elapsed,2),
-                "levels":levels, "summaryJob":self.summary_job.status()}
+                "levels":levels, "summaryJob":self.summary_job.status(), "boundAssist":bound}
 
     def setup(self, importing=False):
         if importing:
@@ -128,8 +143,15 @@ class DesktopService:
         mics, outputs = devices()
         def available(group):
             return [{"name":d["name"].removesuffix(" [Loopback]"),"index":int(d["index"])} for d in group]
-        return {"plan":self.library.next_call() or None, "previous":self.library.last_used_plan() or None,
-                "mics":available(mics),"outputs":available(outputs)}
+        def scope(binding):
+            return {key:binding[key] for key in ("id", "client", "project", "provider")} if binding else None
+        def with_binding(plan):
+            if plan:
+                plan["assistBinding"] = scope(self.library.assist_binding_for(plan.get("client", ""), plan.get("project", "")))
+            return plan or None
+        return {"plan":with_binding(self.library.next_call()), "previous":with_binding(self.library.last_used_plan()),
+                "mics":available(mics),"outputs":available(outputs),
+                "assistBindings":[scope(binding) for binding in self.library.assist_bindings()]}
 
     def start_worker(self, mid, source=None):
         args = [str(PYTHON), "-s", "-X", "utf8", str(ROOT/"app/worker.py"), mid]
@@ -147,7 +169,7 @@ class DesktopService:
         self.active, self.started = mid, time.monotonic()
 
     def start(self, title, lang, source=None, mic=None, output=None, planId=None, previous=False,
-              personal=True, group=False):
+              personal=True, group=False, assistBindingId=None):
         if self.summary_job.running():
             raise ValueError("Aguarde o resumo local ou cancele na aba Resumo.")
         if self.active:
@@ -164,6 +186,10 @@ class DesktopService:
             self.start_worker(mid,path)
         else:
             from capture import Recorder, devices
+            binding = None
+            if assistBindingId not in (None, ""):
+                if not isinstance(assistBindingId, str) or not (binding := self.library.assist_binding(assistBindingId)):
+                    raise ValueError("O vínculo de assistência mudou. Abra Nova gravação novamente.")
             mics, outputs = devices()
             chosen_mic = next((d for d in mics if d["index"] == mic),None)
             chosen_out = next((d for d in outputs if d["index"] == output),None)
@@ -178,6 +204,9 @@ class DesktopService:
                 recorder = Recorder(self.library.folder(mid),chosen_mic,chosen_out)
                 try:
                     self.library.use_plan(mid,planId,previous=previous,personal_mic=bool(personal),group=bool(group))
+                    if planId and assistBindingId is None:
+                        context = self.library.call_context(mid)
+                        binding = self.library.assist_binding_for(context.get("client", ""), context.get("project", ""))
                 except Exception:
                     recorder.stop()
                     raise
@@ -185,7 +214,26 @@ class DesktopService:
                 self.library.status(mid,"erro",str(exc))
                 raise
             self.active, self.recorder, self.started = mid, recorder, time.monotonic()
+            self.active_binding = binding
+            if binding:
+                try:
+                    self._start_live_assist(mid)
+                except (OSError, RuntimeError):
+                    self.binding_error = True
+                self.binding_pending = True
+                self._prepare_bound_assist()
         return {"id":mid}
+
+    def _prepare_bound_assist(self):
+        if self.assist.status().get("state") == "running":
+            return
+        binding = self.active_binding
+        try:
+            self.assist.prepare(self.active, binding["session"], binding["provider"], binding["prime"])
+        except (OSError, RuntimeError):
+            self.binding_error = True
+        finally:
+            self.binding_pending = False
 
     def stop_capture(self, reason="", process=True):
         if not self.recorder:
@@ -193,6 +241,9 @@ class DesktopService:
         mid = self.active
         self._close_live_audio()
         self.assist.discard_preparation(mid)
+        self.active_binding = None
+        self.binding_pending = False
+        self.binding_error = False
         duration = time.perf_counter()-self.recorder.started
         try:
             warning = self.recorder.stop() or ""
@@ -306,13 +357,26 @@ class DesktopService:
     def enableAssist(self, id):
         if self.active != id or not self.recorder:
             raise ValueError("Não há gravação em andamento.")
+        self._start_live_assist(id)
+        self.binding_error = False
+        return self.assistStatus(id)
+
+    def _start_live_assist(self, id):
         if self.live_audio is None or self.live_audio.error:
             self._close_live_audio()
             lang = self.library.meeting(id)["lang"]
             self.live_audio = LiveAudio(lambda: whisper_decoder(self.model_setup.root / "whisper-turbo", lang))
             for track in self.recorder.tracks:
                 track.live = self.live_audio
-        return self.assistStatus(id)
+
+    def assistBindings(self):
+        return self.library.assist_bindings()
+
+    def saveAssistBinding(self, client, project, provider, session, prime=False):
+        return self.library.save_assist_binding(client, project, provider, session, prime)
+
+    def removeAssistBinding(self, id):
+        return self.library.remove_assist_binding(id)
 
     def assistStatus(self, id):
         result = self.assist.status()
@@ -331,6 +395,8 @@ class DesktopService:
         meeting = self.library.meeting(id)
         if meeting["state"] == "pronta" or self.active == id and self.recorder:
             self.assist.prepare(id, session, provider, prime)
+            if self.active == id and self.recorder:
+                self.binding_error = False
         return self.assistStatus(id)
 
     def startAssist(self, id, provider, session, question="", at=None):
@@ -378,7 +444,8 @@ class DesktopService:
     def dispatch(self, method, params):
         if method not in ("list","meeting","status","setup","start","stop","retry","review","dismiss","restore",
                           "assign","rename","setGroup","models","installModels","startSummary","cancelSummary",
-                          "mcp","shutdown","enableAssist","assistStatus","prepareAssist","startAssist","cancelAssist"):
+                          "mcp","shutdown","enableAssist","assistStatus","prepareAssist","startAssist","cancelAssist",
+                          "assistBindings","saveAssistBinding","removeAssistBinding"):
             raise ValueError("Operação desconhecida.")
         if not isinstance(params,dict):
             raise ValueError("Parâmetros inválidos.")

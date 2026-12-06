@@ -69,6 +69,9 @@
     return control;
   }
 
+  const providerName = provider => provider === "claude" ? "Claude Code" : "Codex";
+  const bindingLabel = binding => [binding.client, binding.project, providerName(binding.provider)].filter(Boolean).join(" · ");
+
   function clock(seconds) {
     const time = Math.max(0, Math.floor(Number(seconds) || 0));
     const pad = n => String(n).padStart(2, "0");
@@ -245,6 +248,24 @@
       s.add(settings);
     }
     s.add(field(t("Idioma da conversa"), language));
+    let assistChoice;
+    const bindings = data.assistBindings || [];
+    if (!importing && bindings.length) {
+      assistChoice = select([["auto", t("Usar vínculo do briefing")], ["", t("Sem vínculo nesta gravação")],
+        ...bindings.map(binding => [binding.id, bindingLabel(binding)])]);
+      const hint = el("p", "help");
+      function describeBinding() {
+        const chosen = assistChoice.value === "auto" ? (using?.input.checked ? plan.assistBinding : null)
+          : bindings.find(binding => binding.id === assistChoice.value);
+        hint.textContent = chosen ? t("O OutVoice vai preparar {binding} ao começar.", {binding: bindingLabel(chosen)})
+          : assistChoice.value === "auto" ? t("Ative um briefing vinculado ou escolha um cliente ou projeto.") : "";
+        hint.hidden = !hint.textContent;
+      }
+      assistChoice.addEventListener("change", describeBinding);
+      using?.input.addEventListener("change", describeBinding);
+      s.add(field(t("Vínculo de assistência"), assistChoice), hint);
+      describeBinding();
+    }
     let mic, output, personal;
     if (!importing) {
       const mics = data.mics || [], outputs = data.outputs || [];
@@ -272,7 +293,8 @@
         title:name, lang:language.value, source, mic:mic ? Number(mic.value) : null,
         output:output ? Number(output.value) : null, planId:usePlan ? plan.id : null,
         previous:usePlan && previous, personal:Boolean(personal?.input.checked),
-        group:Boolean(usePlan && group?.input.checked)
+        group:Boolean(usePlan && group?.input.checked),
+        assistBindingId:assistChoice && assistChoice.value !== "auto" ? assistChoice.value : null
       });
       await s.done(result.id);
     });
@@ -436,8 +458,16 @@
     optional.hidden=!current.summary?.available;
     const interfaceLanguage=select([["auto",t("Idioma do Windows")],...Object.entries(i18n.locales)]);
     interfaceLanguage.value=i18n.preference();
-    s.add(field(t("Idioma da interface"),interfaceLanguage),
-      el("p","help",t("Instale os modelos para transcrever e separar as vozes no computador.")),
+    s.add(field(t("Idioma da interface"),interfaceLanguage));
+    if (!initial) {
+      const actions = el("div", "row");
+      actions.append(button(t("Vínculos de assistência"), "", () => {
+        s.dialog.addEventListener("close", () => editAssistBindings().catch(error => ui().notify(error.message)), {once: true});
+        s.dialog.close();
+      }));
+      s.add(actions);
+    }
+    s.add(el("p","help",t("Instale os modelos para transcrever e separar as vozes no computador.")),
       disk,optional,cards,meter,detail);
     const close=button(t("Fechar"),"quiet",()=>s.dialog.close());
     s.footer.append(close);
@@ -539,13 +569,70 @@
 
   const assistSessions = new Map();
 
+  async function editAssistBindings() {
+    const context = ui().getMeeting()?.context || {};
+    const bindings = await ui().rpc("assistBindings");
+    const s = modal(t("Vínculos de assistência"));
+    if (!s) return;
+    const list = select([["", t("Novo vínculo")], ...bindings.map(binding => [binding.id, bindingLabel(binding)])]);
+    const client = el("input", "entry");
+    client.maxLength = 100;
+    client.required = true;
+    const project = el("input", "entry");
+    project.maxLength = 100;
+    const provider = select([["codex", "Codex"], ["claude", "Claude Code"]]);
+    const session = el("input", "entry");
+    session.maxLength = 64;
+    session.required = true;
+    session.autocomplete = "off";
+    const warm = check(t("Pré-aquecer o contexto do Claude Code"), false);
+    const warmHelp = el("p", "help", t("Faz uma chamada à IA antes da pergunta, usando a sessão escolhida. A transcrição só é enviada quando você pede a sugestão."));
+    const remove = button(t("Remover vínculo"), "quiet", () => s.act(async () => {
+      const id = list.value;
+      if (id) await ui().rpc("removeAssistBinding", {id});
+      await s.done(undefined, t("Vínculo removido."));
+    }));
+    function updateProvider() {
+      warm.wrap.hidden = warmHelp.hidden = provider.value !== "claude";
+    }
+    function load() {
+      const binding = bindings.find(item => item.id === list.value);
+      client.value = binding?.client || context.client || "";
+      project.value = binding ? binding.project : context.project || "";
+      client.readOnly = project.readOnly = Boolean(binding);
+      provider.value = binding?.provider || "codex";
+      session.value = binding?.session || "";
+      warm.input.checked = Boolean(binding?.prime);
+      remove.hidden = !binding;
+      updateProvider();
+    }
+    const sameScope = bindings.find(item => item.client === context.client && item.project === (context.project || ""));
+    if (sameScope) list.value = sameScope.id;
+    list.addEventListener("change", load);
+    provider.addEventListener("change", updateProvider);
+    s.add(el("p", "help", t("Ao iniciar uma gravação vinculada, o OutVoice prepara a sessão e a transcrição ao vivo. Deixe o projeto em branco para usar o vínculo em todo o cliente.")),
+      field(t("Vínculo de assistência"), list), field(t("Cliente do vínculo"), client),
+      field(t("Projeto do vínculo (opcional)"), project), field(t("Provedor de IA"), provider),
+      field(t("ID da sessão existente"), session), warm.wrap, warmHelp);
+    s.footer.append(remove);
+    s.cancel();
+    s.save(t("Salvar vínculo"), async () => {
+      await ui().rpc("saveAssistBinding", {client: client.value, project: project.value, provider: provider.value,
+        session: session.value.trim(), prime: provider.value === "claude" && warm.input.checked});
+      await s.done(undefined, t("Vínculo salvo."));
+    });
+    load();
+    list.focus();
+  }
+
   async function assist() {
-    const meeting = ui().getMeeting()?.meeting;
+    const data = ui().getMeeting();
+    const meeting = data?.meeting;
     if (!meeting) return;
     const live = meeting.state === "gravando";
     const s = modal(t("Me ajuda a responder"), "assist");
     if (!s) return;
-    const saved = assistSessions.get(meeting.id) || {};
+    const saved = assistSessions.get(meeting.id) || data.assistBinding || {};
     const provider = select([["codex", "Codex"], ["claude", "Claude Code"]]);
     provider.value = saved.provider || "codex";
     const session = el("input", "entry");

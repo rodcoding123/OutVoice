@@ -191,3 +191,48 @@ test("reply assistance sends one explicit replay request with the chosen provide
   assert.deepEqual(await page.evaluate(() => window.requests), [{id: "demo", provider: "claude",
     session: "12345678-1234-1234-1234-123456789abc", question: "", at: 12.5}]);
 });
+
+test("a saved project link is picked by the briefing and shown when recording starts", async t => {
+  const page = await browser.newPage({locale: "pt-BR"});
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    let reply, saved, recording;
+    const meeting = {id: "demo", title: "Mara7el", lang: "en", state: "gravando"};
+    const models = {ready: true, coreReady: true, models: [], download: 0, free: 1e10, installedBytes: 0};
+    window.chrome ??= {};
+    window.chrome.webview = {
+      addEventListener(_, handler) { reply = handler; },
+      postMessage({id, method, params}) {
+        if (method === "saveAssistBinding") saved = {id: "saved-link", ...params};
+        if (method === "start") {recording = true; window.recordingParams = params;}
+        const state = recording ? {active: meeting.id, stage: "gravando"} : {active: null, stage: null};
+        const result = {models, assistBindings: saved ? [saved] : [], saveAssistBinding: saved,
+          list: {...state, meetings: recording ? [meeting] : []},
+          setup: {plan: {id:"plan-eye", title:"Mara7el", lang:"en", client:"Mara7el", project:"Eye", assistBinding:saved},
+            assistBindings: saved ? [saved] : [], mics:[{index:2,name:"Mic"}], outputs:[{index:3,name:"Audio"}]},
+          start: {id:meeting.id}, meeting: {meeting, rows:[], tracks:[], notes:[], assistBinding:saved},
+          status: {...state, boundAssist: recording ? {state:"ready", provider:"claude"} : null},
+          assistStatus: {live:true, liveReady:true}}[method];
+        queueMicrotask(() => reply({data: {id, result}}));
+      }
+    };
+  });
+  await page.goto(url);
+  await page.getByRole("button", {name:"Configurações", exact:true}).click();
+  await page.getByRole("button", {name:"Vínculos de assistência", exact:true}).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Cliente do vínculo").fill("Mara7el");
+  await dialog.getByLabel("Projeto do vínculo (opcional)").fill("Eye");
+  await dialog.getByLabel("Provedor de IA").selectOption("claude");
+  await dialog.getByLabel("ID da sessão existente").fill("12345678-1234-1234-1234-123456789abc");
+  await dialog.getByRole("button", {name:"Salvar vínculo"}).click();
+  await page.locator("#new").click();
+  await dialog.getByText("O OutVoice vai preparar Mara7el · Eye · Claude Code ao começar.").waitFor();
+  await dialog.getByRole("button", {name:"Iniciar gravação"}).click();
+  await page.getByText("Claude Code pronto para responder.").waitFor();
+  assert.equal(await page.evaluate(() => window.recordingParams.planId), "plan-eye");
+  assert.equal(await page.evaluate(() => window.recordingParams.assistBindingId), null);
+  await page.getByRole("button", {name:"Me ajuda a responder"}).click();
+  assert.equal(await dialog.getByLabel("Provedor de IA").inputValue(), "claude");
+  assert.equal(await dialog.getByLabel("ID da sessão existente").inputValue(), "12345678-1234-1234-1234-123456789abc");
+});

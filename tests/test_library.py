@@ -19,6 +19,25 @@ class LibraryTests(unittest.TestCase):
         self.library = Library(self.directory)
         self.library.initialize()
 
+    def test_assist_bindings_persist_and_resolve_only_within_the_chosen_client(self):
+        session = "12345678-1234-1234-1234-123456789abc"
+        default = self.library.save_assist_binding("Mará", "", "codex", session, prime=True)
+        project = self.library.save_assist_binding("Mará", "Eye", "claude", session, prime=True)
+        self.library.save_assist_binding("Other client", "Eye", "codex", session)
+        reopened = Library(self.directory)
+        self.assertFalse(default["prime"])
+        self.assertTrue(project["prime"])
+        self.assertEqual(reopened.assist_binding_for("mara", "EYE"), project)
+        self.assertEqual(reopened.assist_binding_for("Mará", "Another project"), default)
+        self.assertIsNone(reopened.assist_binding_for("Unlinked client", "Eye"))
+        self.assertIsNone(reopened.assist_binding_for("", "Eye"))
+        replacement = reopened.save_assist_binding("Mará", "Eye", "codex", session)
+        self.assertEqual(replacement["id"], project["id"])
+        self.assertEqual(reopened.assist_binding_for("Mará", "Eye")["provider"], "codex")
+        reopened.remove_assist_binding(project["id"])
+        self.assertEqual(reopened.assist_binding_for("Mará", "Eye"), default)
+        self.assertIsNone(reopened.assist_binding(project["id"]))
+
     def test_reopening_preserves_chronology_and_searchable_speaker_assignments(self):
         mid = self.library.create("Reading session", "en", "processando")
         self.library.save(mid, [

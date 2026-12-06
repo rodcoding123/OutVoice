@@ -11,6 +11,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+ASSIST_BINDING_FIELDS = "id,client,project,provider,session,prime"
 
 
 def folded(text):
@@ -176,6 +177,12 @@ class Library:
                     FOREIGN KEY(meeting,seq) REFERENCES speech_review(meeting,seq) ON DELETE CASCADE);
                 CREATE TABLE IF NOT EXISTS vocabulary_scope (
                     id TEXT PRIMARY KEY, client TEXT NOT NULL, project TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS assist_binding (
+                    id TEXT PRIMARY KEY, client TEXT NOT NULL, project TEXT NOT NULL,
+                    client_key TEXT NOT NULL, project_key TEXT NOT NULL,
+                    provider TEXT NOT NULL CHECK(provider IN ('codex','claude')),
+                    session TEXT NOT NULL, prime INTEGER NOT NULL CHECK(prime IN (0,1)),
+                    UNIQUE(client_key,project_key));
                 CREATE TABLE IF NOT EXISTS vocabulary_entry (
                     client TEXT NOT NULL, project TEXT NOT NULL, term_key TEXT NOT NULL,
                     term TEXT NOT NULL, category TEXT NOT NULL, source TEXT NOT NULL,
@@ -336,6 +343,53 @@ class Library:
             if learned:
                 context["learned_spellings"]=learned
             return context
+
+    @staticmethod
+    def _assist_binding(row):
+        return {**dict(row), "prime": bool(row["prime"])} if row else None
+
+    def assist_bindings(self):
+        with self.connect() as c:
+            return [self._assist_binding(row) for row in c.execute(f"""SELECT {ASSIST_BINDING_FIELDS}
+                        FROM assist_binding ORDER BY client_key,project_key""")]
+
+    def assist_binding(self, id):
+        with self.connect() as c:
+            return self._assist_binding(c.execute(f"SELECT {ASSIST_BINDING_FIELDS} FROM assist_binding WHERE id=?", (id,)).fetchone())
+
+    def assist_binding_for(self, client, project=""):
+        if not client:
+            return None
+        with self.connect() as c:
+            row = c.execute(f"""SELECT {ASSIST_BINDING_FIELDS} FROM assist_binding
+                WHERE client_key=? AND project_key IN ('',?) ORDER BY project_key DESC LIMIT 1""",
+                (folded(client.strip()), folded(project.strip()))).fetchone()
+            return self._assist_binding(row)
+
+    def save_assist_binding(self, client, project, provider, session, prime=False):
+        if not isinstance(client, str) or not isinstance(project, str):
+            raise ValueError("Informe o cliente do vínculo e limite cada nome a 100 caracteres.")
+        client, project = client.strip(), project.strip()
+        if not folded(client) or max(len(client), len(project)) > 100:
+            raise ValueError("Informe o cliente do vínculo e limite cada nome a 100 caracteres.")
+        if provider not in ("codex", "claude"):
+            raise ValueError("Escolha Codex ou Claude Code.")
+        try:
+            session = str(uuid.UUID(session.strip()))
+        except (AttributeError, ValueError):
+            raise ValueError("Informe um ID de sessão válido.") from None
+        keys = folded(client), folded(project)
+        with self.connect(True) as c:
+            row = c.execute(f"""INSERT INTO assist_binding VALUES(?,?,?,?,?,?,?,?)
+                ON CONFLICT(client_key,project_key) DO UPDATE SET client=excluded.client,project=excluded.project,
+                    provider=excluded.provider,session=excluded.session,prime=excluded.prime
+                RETURNING {ASSIST_BINDING_FIELDS}""", (uuid.uuid4().hex, client, project, *keys, provider, session,
+                    int(provider == "claude" and prime is True))).fetchone()
+            return self._assist_binding(row)
+
+    def remove_assist_binding(self, id):
+        with self.connect(True) as c:
+            return bool(c.execute("DELETE FROM assist_binding WHERE id=?", (id,)).rowcount)
 
     @staticmethod
     def _project_spellings(c, client, project, lang):

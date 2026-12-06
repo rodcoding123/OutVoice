@@ -57,6 +57,8 @@ A summary is an opinion. A recording is evidence.
 
 The local build includes a **Help me answer** prototype. Sign in to the Codex or Claude Code CLI and select a saved local session with the meeting context. Enter the session ID before the question and wait for the provider to be ready. For long Claude Code sessions, you can enable **Warm up the Claude Code context**. This makes an AI request using the selected session before the question. Enable live transcription during recording, then click **Generate suggestion** after a question. You can also choose a replay timestamp in an already processed meeting. Each request reads up to 55 seconds of transcript over MCP and passes it to a temporary fork of the selected session. The suggestion appears in OutVoice.
 
+In **Settings → Assistant links**, save a provider and session for a client or project. OutVoice prefers the project link from the active briefing and falls back to the same client's general link. When recording starts, OutVoice prepares the linked session and live transcription in the background. You can also choose a saved link in the recording setup. Claude Code context warmup is optional for each link.
+
 **[⬇ Download the portable Windows x64 ZIP](https://github.com/rodcoding123/OutVoice/releases/latest).** Extract the entire ZIP and run **OutVoice.exe**. Python is included. On first launch, choose **Instalar todos os modelos** to download the voice models. You can enable optional Liquid summaries during setup or later in **Configurações**.
 
 <details>

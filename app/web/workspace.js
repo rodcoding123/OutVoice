@@ -358,7 +358,8 @@
         value.max=100;value.id="meter-"+key;text.id="level-"+key;label.append(value,text);meters.append(label);
       }
       const counter=el("p","stage-clock","00:00");counter.id="stageElapsed";
-      box.append(counter,meters,button(t("Encerrar gravação"),"stop",newCapture,"primary"));
+      const assist=el("p","info-state");assist.id="stageAssist";assist.hidden=true;assist.setAttribute("role","status");
+      box.append(counter,meters,assist,button(t("Encerrar gravação"),"stop",newCapture,"primary"));
     } else if(["erro","salva","interrompida"].includes(m.state)){
       const retry=button(t("Processar novamente"),"restore",async()=>{
         let source=null;
@@ -372,6 +373,16 @@
     if(!state.id || state.id!==state.status.active) return;
     if($("stageDetail")&&state.status.detail) $("stageDetail").textContent=systemMessage(state.status.detail);
     if($("stageElapsed"))$("stageElapsed").textContent=clock(state.status.elapsed);
+    const assist=$("stageAssist"), bound=state.status.boundAssist;
+    if(assist){
+      assist.hidden=!bound;
+      if(bound){
+        const messages={warming:"Preparando {provider} para a reunião…", ready:"{provider} pronto para responder.",
+          error:"Não foi possível preparar {provider}.", idle:"Assistência vinculada a {provider}."};
+        const label=t(messages[bound.state], {provider:bound.provider==="claude"?"Claude Code":"Codex"});
+        if(assist.textContent!==label) assist.textContent=label;
+      }
+    }
     for(const key of ["chamada","microfone"]){
       const value=state.status.levels?.[key];if($("meter-"+key)&&Number.isFinite(value)){
         $("meter-"+key).value=Math.max(0,100+value);$("level-"+key).textContent=Math.round(value)+" dB";
