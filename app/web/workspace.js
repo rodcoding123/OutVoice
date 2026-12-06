@@ -166,6 +166,10 @@
     const group=button(m.conversation_group || t("Adicionar a grupo"),"library",()=>window.VozesDialogs.group(),"meeting-group");
     group.setAttribute("aria-label",m.conversation_group ? t("Alterar grupo: {group}",{group:m.conversation_group}) : t("Adicionar a grupo"));
     meta.append(group);
+    if(m.state==="pronta" || m.state==="gravando" && m.id===state.active) {
+      const assist=button(t("Me ajuda a responder"),"transcript",()=>window.VozesDialogs.assist(),"assist-action");
+      head.append(assist);
+    }
     if(m.state!=="pronta"){renderStage(); return;}
     const tabsbar=el("div","tabsbar"),tabs=el("nav","tabs"); tabs.setAttribute("aria-label",t("Seções da reunião"));
     for(const [key,label,glyph] of [["transcript",t("Transcrição"),"transcript"],["voices",t("Vozes"),"users"],["notes",t("Notas"),"notes"],["summary",t("Resumo"),"notes"]]){
@@ -544,7 +548,7 @@
     shelf(); render(); configurePlayer(); controls(); formatSpeed();
     applyTheme(document.documentElement.dataset.theme);
   }
-  window.VozesUI={rpc,notify,getMeeting:()=>state.data,groups,refresh,playClip,unidentified,setModelStatus,setLocale};
+  window.VozesUI={rpc,notify,getMeeting:()=>state.data,position:()=>audio.currentTime,groups,refresh,playClip,unidentified,setModelStatus,setLocale};
   document.addEventListener("DOMContentLoaded",async()=>{
     i18n.setSystem();
     try { if(bridge) i18n.setSystem(await rpc("systemLocale")); } catch {}

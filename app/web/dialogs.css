@@ -90,3 +90,6 @@
 .vz-model-progress{width:100%;accent-color:var(--accent)}
 .vz-summary-option{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
 .vz-summary-option .vz-help{margin:5px 0 0;padding-left:24px}
+.assist-action{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;margin-bottom:9px;border:1px solid var(--line);font-size:13px}
+.assist-action svg{width:15px;height:15px}
+.vz-dialog .vz-assist-answer{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;padding:13px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}

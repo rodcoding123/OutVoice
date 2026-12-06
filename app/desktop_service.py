@@ -9,6 +9,8 @@ import threading
 import time
 import wave
 
+from answer_assist import AnswerAssist
+from live_audio import LiveAudio, whisper_decoder
 from store import Library, ROOT
 from paths import PYTHON
 from model_setup import ModelSetup
@@ -57,6 +59,8 @@ class DesktopService:
         self.finished = threading.Event()
         self.model_setup = ModelSetup()
         self.summary_job = SummaryJob(self.library, self.model_setup.root)
+        self.assist = AnswerAssist(self.library, PYTHON)
+        self.live_audio = None
         self.library.recover()
         # A worker can finish normally even when the previous host window disappeared.
         self.active = next((m["id"] for m in self.library.meetings(limit=-1) if m["state"]=="processando"),None)
@@ -187,6 +191,7 @@ class DesktopService:
         if not self.recorder:
             raise ValueError("Não há gravação em andamento.")
         mid = self.active
+        self._close_live_audio()
         duration = time.perf_counter()-self.recorder.started
         try:
             warning = self.recorder.stop() or ""
@@ -290,6 +295,52 @@ class DesktopService:
             server["env"] = {"VOZES_DADOS":str(self.library.directory.resolve())}
         return {"config":{"mcpServers":{"outvoice":server}}}
 
+    def _close_live_audio(self):
+        if self.live_audio is not None:
+            for track in self.recorder.tracks:
+                track.live = None
+            self.live_audio.close()
+            self.live_audio = None
+
+    def enableAssist(self, id):
+        if self.active != id or not self.recorder:
+            raise ValueError("Não há gravação em andamento.")
+        if self.live_audio is None or self.live_audio.error:
+            self._close_live_audio()
+            lang = self.library.meeting(id)["lang"]
+            self.live_audio = LiveAudio(lambda: whisper_decoder(self.model_setup.root / "whisper-turbo", lang))
+            for track in self.recorder.tracks:
+                track.live = self.live_audio
+        return self.assistStatus(id)
+
+    def assistStatus(self, id):
+        result = self.assist.status()
+        if result.get("id") != id:
+            result = {}
+        source = self.live_audio if self.active == id else None
+        result["live"] = bool(source and not source.error)
+        if source:
+            result.update(liveReady=source.ready, liveError=source.error)
+        return result
+
+    def startAssist(self, id, provider, session, question="", at=None):
+        if self.active == id and self.recorder:
+            if self.live_audio is None:
+                raise ValueError("Ative a transcrição ao vivo nesta reunião.")
+            at = time.perf_counter() - self.recorder.started
+            return self.assist.start(id, provider, session, question, at, self.live_audio)
+        meeting = self.library.meeting(id)
+        if meeting["state"] != "pronta":
+            raise ValueError("Espere pela transcrição antes de gerar uma sugestão.")
+        if not isinstance(at, (int, float)) or not 0 < at <= meeting["duration"] + .01:
+            raise ValueError("Selecione um horário válido da reunião.")
+        return self.assist.start(id, provider, session, question, at)
+
+    def cancelAssist(self, id):
+        if self.assist.status().get("id") == id:
+            self.assist.stop()
+        return self.assistStatus(id)
+
     def shutdown(self, confirm=False):
         if not confirm and (self.recorder or self.worker or self.summary_job.running()):
             if self.summary_job.running():
@@ -310,13 +361,14 @@ class DesktopService:
                 self.library.status(self.active,"interrompida","O áudio foi preservado para retomar o processamento.")
             self.active = self.worker = None
         self.closing = True
+        self.assist.close()
         self.summary_job.stop(wait=True)
         return True if confirm else {"needsConfirmation":False}
 
     def dispatch(self, method, params):
         if method not in ("list","meeting","status","setup","start","stop","retry","review","dismiss","restore",
                           "assign","rename","setGroup","models","installModels","startSummary","cancelSummary",
-                          "mcp","shutdown"):
+                          "mcp","shutdown","enableAssist","assistStatus","startAssist","cancelAssist"):
             raise ValueError("Operação desconhecida.")
         if not isinstance(params,dict):
             raise ValueError("Parâmetros inválidos.")
@@ -331,6 +383,7 @@ class DesktopService:
             self.summary_job.stop(wait=True)
             if self.recorder:
                 self.stop_capture("A janela se desconectou. O áudio disponível foi salvo.",process=False)
+            self.assist.close()
             # A worker owns its own processing lock and may finish after an unexpected host exit.
 
 

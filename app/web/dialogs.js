@@ -537,5 +537,99 @@
     copy.focus();
   }
 
-  window.VozesDialogs = {setup, review, name, group, models, mcp};
+  const assistSessions = new Map();
+
+  async function assist() {
+    const meeting = ui().getMeeting()?.meeting;
+    if (!meeting) return;
+    const live = meeting.state === "gravando";
+    const s = modal(t("Me ajuda a responder"), "assist");
+    if (!s) return;
+    const saved = assistSessions.get(meeting.id) || {};
+    const provider = select([["codex", "Codex"], ["claude", "Claude Code"]]);
+    provider.value = saved.provider || "codex";
+    const session = el("input", "entry");
+    session.type = "text";
+    session.maxLength = 64;
+    session.required = true;
+    session.autocomplete = "off";
+    session.value = saved.session || "";
+    const question = el("input", "entry");
+    question.maxLength = 500;
+    question.value = saved.question || "";
+    const until = el("input", "entry");
+    until.type = "number";
+    until.step = "any";
+    until.required = true;
+    until.min = .01;
+    until.max = meeting.duration;
+    const position = ui().position();
+    if (position > 0) until.value = position.toFixed(2);
+    const answer = el("p", "assist-answer");
+    answer.hidden = true;
+    const floating = el("div", "row");
+    s.add(el("p", "help", t("A IA recebe até 55 segundos de texto e usa a sessão escolhida. A sugestão aparece só aqui.")),
+      field(t("Provedor de IA"), provider), field(t("ID da sessão existente"), session),
+      el("p", "help", t("Use o ID de uma sessão local que já tenha o contexto da reunião.")),
+      field(t("Pergunta ou foco (opcional)"), question));
+    if (!live) s.add(field(t("Ponto do replay (segundos)"), until));
+    s.add(answer, floating);
+    const close = button(t("Fechar"), "quiet", () => s.dialog.close());
+    const cancel = button(t("Cancelar sugestão"), "quiet", async () => {
+      try { await ui().rpc("cancelAssist", {id: meeting.id}); }
+      catch (error) { s.message(error.message, true); }
+    });
+    cancel.hidden = true;
+    s.footer.append(close, cancel);
+    let timer;
+    let requested = false;
+    const activate = button(t("Ativar transcrição ao vivo"), "primary", () => s.act(async () => {
+      await ui().rpc("enableAssist", {id: meeting.id});
+      await update();
+    }));
+    if (live) floating.append(activate);
+    const generate = s.save(t("Gerar sugestão"), async () => {
+      const selection = {provider: provider.value, session: session.value.trim(), question: question.value};
+      assistSessions.set(meeting.id, selection);
+      await ui().rpc("startAssist", {id: meeting.id, ...selection, at: live ? null : Number(until.value)});
+      requested = true;
+      await update();
+    });
+    if (live) generate.hidden = true;
+    const number = seconds => new Intl.NumberFormat(locale(), {maximumFractionDigits: 1}).format(seconds);
+    async function update() {
+      if (!s.dialog.open) return;
+      try {
+        const status = await ui().rpc("assistStatus", {id: meeting.id});
+        if (!s.dialog.open) return;
+        const running = status.state === "running";
+        requested = running;
+        generate.hidden = running || live && (!status.liveReady || Boolean(status.liveError));
+        activate.hidden = status.live;
+        cancel.hidden = !running;
+        if (status.text) { answer.textContent = status.text; answer.hidden = false; }
+        else { answer.textContent = ""; answer.hidden = true; }
+        if (running) {
+          s.message(t(status.segments ? "Aguardando o provedor de IA…" : "Preparando o trecho da conversa…"));
+          timer = setTimeout(update, 220);
+        } else if (status.state === "done") {
+          const message = t("Sugestão em {seconds} s.", {seconds: number(status.totalSeconds ?? 0)});
+          s.message(message + (status.incomplete ? " " + t("A transcrição ao vivo pode estar incompleta.") : ""));
+        } else if (status.liveError) s.message(systemMessage(status.liveError), true);
+        else if (status.state === "error") s.message(systemMessage(status.message), true);
+        else if (status.state === "cancelled") s.message(t("Sugestão cancelada."));
+        else if (live && status.live && !status.liveReady) {
+          s.message(t("Carregando o transcritor ao vivo…"));
+          timer = setTimeout(update, 440);
+        } else if (live && status.liveReady) s.message(t("Transcrição ao vivo ativa. Clique em Gerar sugestão depois da pergunta."));
+      } catch (error) { if (s.dialog.open) s.message(error.message, true); }
+    }
+    s.dialog.addEventListener("close", () => {
+      clearTimeout(timer);
+      if (requested) ui().rpc("cancelAssist", {id: meeting.id}).catch(() => {});
+    }, {once:true});
+    await update();
+  }
+
+  window.VozesDialogs = {setup, review, name, group, models, mcp, assist};
 })();

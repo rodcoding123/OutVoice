@@ -49,6 +49,8 @@ Resumo é opinião. Gravação é prova.
 
 ## Começar no Windows
 
+O protótipo **Me ajuda a responder** está disponível na compilação local. Instale e autentique o CLI do Codex ou do Claude Code e selecione uma sessão local que já tenha o contexto. Em uma gravação, ative a transcrição ao vivo antes da pergunta e clique em **Gerar sugestão** depois dela. Também é possível testar em uma reunião processada, escolhendo um horário de replay em segundos. Cada pedido disponibiliza via MCP até 55 segundos de texto para uma cópia temporária da sessão selecionada. A sugestão aparece no OutVoice.
+
 **[Baixar o ZIP portátil para Windows x64](https://github.com/rodcoding123/OutVoice/releases/latest).** Extraia todo o ZIP e abra **OutVoice.exe**. O Python já vem no pacote. Na primeira abertura, escolha **Instalar todos os modelos** para baixar os modelos de voz. Você pode ativar o resumo opcional com o Liquid na instalação ou mais tarde em **Configurações**.
 
 Use Windows 10 ou 11 de 64 bits, Python 3.11 x64 com Tk e o WebView2 Runtime para a interface moderna. No PowerShell, execute os comandos abaixo. O primeiro preparo baixa as dependências e os modelos. A gravação e a transcrição rodam no seu computador.

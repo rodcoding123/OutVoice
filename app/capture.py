@@ -36,6 +36,7 @@ class Track:
         self.meter_db = -100.
         self.meter_time = 0.
         self.origin = 0.0
+        self.live = None
         self.thread = threading.Thread(target=self.write, daemon=True)
         self.thread.start()
 
@@ -78,7 +79,11 @@ class Track:
                         level = 10 * np.log10(max(power, 1e-10))
                         self.meter_db = max(level, self.meter_db - 25 * (now - self.meter_time))
                         self.meter_time = now
-                    out.writeframes(mono.tobytes())
+                    pcm = mono.tobytes()
+                    out.writeframes(pcm)
+                    live = self.live
+                    if live is not None:
+                        live.feed(self.path.stem, self.rate, cursor, pcm)
                     cursor += len(raw)
                     self.frames += len(raw)
         except Exception as exc:

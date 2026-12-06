@@ -149,3 +149,35 @@ test("unknown-only meeting gains its first voice when one utterance is assigned"
   assert.match(await page.locator(".meta").innerText(), /\b1 voz\b/);
   assert.deepEqual(await page.locator(".voice-head strong").allTextContents(), ["Bia"]);
 });
+
+test("reply assistance sends one explicit replay request with the chosen provider and position", async t => {
+  const page = await browser.newPage({locale: "pt-BR"});
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    const meeting = {id: "demo", title: "Piloto", lang: "pt", state: "pronta", duration: 30};
+    let reply;
+    window.requests = [];
+    window.chrome ??= {};
+    window.chrome.webview = {
+      addEventListener(_, handler) { reply = handler; },
+      postMessage({id, method, params}) {
+        if (method === "startAssist") window.requests.push(params);
+        const suggestion = window.requests.length ? {state: "done", text: "Sugestão de teste", totalSeconds: 2.3} : {};
+        const result = {list: {meetings: [meeting]}, meeting: {meeting, rows: [], tracks: [], notes: []},
+          assistStatus: suggestion, startAssist: suggestion}[method];
+        queueMicrotask(() => reply({data: {id, result}}));
+      }
+    };
+  });
+  await page.goto(url);
+  await page.getByRole("button", {name: "Me ajuda a responder"}).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Provedor de IA").selectOption("claude");
+  await dialog.getByLabel("ID da sessão existente").fill("12345678-1234-1234-1234-123456789abc");
+  await dialog.getByLabel("Ponto do replay (segundos)").fill("12.5");
+  assert.deepEqual(await page.evaluate(() => window.requests), []);
+  await dialog.getByRole("button", {name: "Gerar sugestão"}).click();
+  await dialog.getByText("Sugestão de teste", {exact: true}).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.requests), [{id: "demo", provider: "claude",
+    session: "12345678-1234-1234-1234-123456789abc", question: "", at: 12.5}]);
+});
